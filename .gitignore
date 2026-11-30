@@ -1,0 +1,13 @@
+.gradle/
+.kotlin/
+.idea/
+local.properties
+**/build/
+*.iml
+*.apk
+*.jks
+*.keystore
+*.db
+*.db-wal
+*.db-shm
+*.tntgym
