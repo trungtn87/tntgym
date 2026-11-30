@@ -19,7 +19,7 @@
 | M13 Dinh dưỡng | IMPLEMENTED một phần | Cấu hình khẩu phần độc lập |
 | M14 Health Connect | IMPLEMENTED một phần | Kiểm thử trên thiết bị có nguồn dữ liệu thực, đối soát nhiều nguồn |
 | M15 Báo cáo | IMPLEMENTED một phần | Nhận xét tập luyện nâng cao và báo cáo theo từng buổi |
-| M16 Backup | IMPLEMENTED một phần | Định dạng đóng gói ZIP, backup DataStore, kiểm thử đổi thiết bị |
+| M16 Backup | IMPLEMENTED một phần | Kiểm thử đổi thiết bị và tệp ảnh dung lượng lớn |
 | M17 Nhắc nhở và widget | IMPLEMENTED một phần | Giờ nhắc cá nhân hóa, nghiệm thu widget và thông báo trên máy thật |
 
 ## Kiểm thử

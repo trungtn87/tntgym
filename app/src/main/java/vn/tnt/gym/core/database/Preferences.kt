@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import vn.tnt.gym.core.model.PortablePreferences
 import javax.inject.Inject
 
 private val Context.gymSettings by preferencesDataStore("gym_settings")
@@ -31,6 +33,19 @@ class PreferencesStore @Inject constructor(@ApplicationContext context: Context)
         GymPreferences(ThemeMode.entries.firstOrNull { mode -> mode.name == it[theme] } ?: ThemeMode.SYSTEM,
             it[autoRest] ?: true, it[restAlerts] ?: false, it[reminders].orEmpty(), it[backupTree], it[lockPhotos] ?: false)
     }
+    suspend fun portable(): PortablePreferences = values.first().let {
+        PortablePreferences(it.theme.name, it.autoRest, it.restAlerts, it.reminders)
+    }
+
+    suspend fun restore(value: PortablePreferences) {
+        store.edit {
+            it[theme] = ThemeMode.entries.firstOrNull { mode -> mode.name == value.theme }?.name ?: ThemeMode.SYSTEM.name
+            it[autoRest] = value.autoRest
+            it[restAlerts] = value.restAlerts
+            it[reminders] = value.reminders.intersect(Reminder.entries.map(Reminder::id).toSet())
+        }
+    }
+
     suspend fun theme(value: ThemeMode) { store.edit { it[theme] = value.name } }
     suspend fun autoRest(value: Boolean) { store.edit { it[autoRest] = value } }
     suspend fun reminder(id: String, enabled: Boolean) {

@@ -10,13 +10,19 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import vn.tnt.gym.core.database.GymRepository
+import vn.tnt.gym.core.database.PreferencesStore
 import vn.tnt.gym.core.model.Archive
 import vn.tnt.gym.core.model.Status
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import javax.crypto.Cipher
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
@@ -37,18 +43,23 @@ data class BackupEnvelope(
 object BackupFormat {
     const val maximum = 64 * 1024 * 1024
     private val header = "TNTGCM01".encodeToByteArray()
+    private val zipHeader = byteArrayOf(0x50, 0x4b, 0x03, 0x04)
+    private const val entryName = "backup.json"
 
     fun write(data: Archive, version: String, password: String = ""): ByteArray {
         val json = Json.encodeToString(data)
         val bytes = Json.encodeToString(BackupEnvelope(1, version, System.currentTimeMillis(), data.counts(), digest(json), json))
             .encodeToByteArray()
         require(bytes.size <= maximum - 64) { "Tệp sao lưu vượt quá giới hạn 64 MiB." }
-        return if (password.isEmpty()) bytes else encrypt(bytes, password)
+        val zipped = zip(bytes)
+        require(zipped.size <= maximum - 64) { "Tệp sao lưu vượt quá giới hạn 64 MiB." }
+        return if (password.isEmpty()) zipped else encrypt(zipped, password)
     }
 
     fun read(bytes: ByteArray, password: String = ""): Pair<BackupEnvelope, Archive> {
         require(bytes.size <= maximum) { "Tệp sao lưu vượt quá giới hạn 64 MiB." }
-        val plain = if (bytes.take(header.size).toByteArray().contentEquals(header)) decrypt(bytes, password) else bytes
+        val payload = if (bytes.take(header.size).toByteArray().contentEquals(header)) decrypt(bytes, password) else bytes
+        val plain = if (payload.take(zipHeader.size).toByteArray().contentEquals(zipHeader)) unzip(payload) else payload
         val envelope = Json.decodeFromString<BackupEnvelope>(plain.decodeToString(throwOnInvalidSequence = true))
         require(envelope.schema == 1) { "Phiên bản sao lưu chưa được hỗ trợ." }
         require(digest(envelope.data) == envelope.checksum) { "Checksum của bản sao lưu không khớp." }
@@ -56,6 +67,24 @@ object BackupFormat {
         require(data.counts() == envelope.counts) { "Số bản ghi trong tệp không khớp." }
         validate(data)
         return envelope to data
+    }
+
+    private fun zip(bytes: ByteArray): ByteArray {
+        val buffer = ByteArrayOutputStream()
+        ZipOutputStream(buffer).use { zip ->
+            zip.putNextEntry(ZipEntry(entryName))
+            zip.write(bytes)
+            zip.closeEntry()
+        }
+        return buffer.toByteArray()
+    }
+
+    private fun unzip(bytes: ByteArray): ByteArray = ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+        val entry = zip.nextEntry
+        require(entry != null && !entry.isDirectory && entry.name == entryName) { "Cấu trúc tệp ZIP sao lưu không hợp lệ." }
+        val payload = bounded(zip)
+        require(zip.nextEntry == null) { "Tệp ZIP có thành phần không được hỗ trợ." }
+        payload
     }
 
     private fun validate(data: Archive) {
@@ -132,13 +161,14 @@ object BackupFormat {
 
 class Backups @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val repository: GymRepository
+    private val repository: GymRepository,
+    private val preferences: PreferencesStore
 ) {
     @Suppress("DEPRECATION")
     private fun appVersion() = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
 
     suspend fun export(uri: Uri, password: String, includePhotos: Boolean) = withContext(Dispatchers.IO) {
-        val bytes = BackupFormat.write(repository.snapshot(includePhotos), appVersion(), password)
+        val bytes = BackupFormat.write(repository.snapshot(includePhotos).copy(preferences = preferences.portable()), appVersion(), password)
         output(uri, bytes)
     }
 
@@ -153,19 +183,26 @@ class Backups @Inject constructor(
     }
 
 
-    suspend fun restore(data: Archive) = withContext(Dispatchers.IO) {
+    suspend fun restore(data: Archive): Boolean = withContext(Dispatchers.IO) {
+        val originalPreferences = preferences.portable()
         repository.restore(data) { before ->
-            val bytes = BackupFormat.write(before, appVersion())
+            val bytes = BackupFormat.write(before.copy(preferences = originalPreferences), appVersion())
             val target = AtomicFile(File(context.noBackupFilesDir, "before-restore.tntgym"))
             val stream = target.startWrite()
             try { stream.write(bytes); target.finishWrite(stream) }
             catch (error: Exception) { target.failWrite(stream); throw error }
         }
         repository.seed()
+        try {
+            data.preferences?.let { preferences.restore(it) }
+            true
+        } catch (_: java.io.IOException) {
+            false
+        }
     }
 
     suspend fun automatic(tree: Uri) = withContext(Dispatchers.IO) {
-        val bytes = BackupFormat.write(repository.snapshot(includePhotos = false), appVersion())
+        val bytes = BackupFormat.write(repository.snapshot(includePhotos = false).copy(preferences = preferences.portable()), appVersion())
         val parent = android.provider.DocumentsContract.buildDocumentUriUsingTree(
             tree, android.provider.DocumentsContract.getTreeDocumentId(tree))
         val name = "tnt-gym-auto-${java.time.LocalDate.now()}.tntgym"

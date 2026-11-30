@@ -10,12 +10,15 @@ import kotlinx.serialization.json.Json
 
 class BackupTest {
     private val backup = Archive(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
-        Profile(name = "Kiểm thử"), emptyList(), listOf(Journal(type = "body", recorded = 0, metrics = mapOf("weight" to 70.0))))
+        Profile(name = "Kiểm thử"), emptyList(), listOf(Journal(type = "body", recorded = 0, metrics = mapOf("weight" to 70.0))),
+        preferences = PortablePreferences("DARK", true, false, setOf("workout")))
 
     @Test fun plaintextBackupRoundTripAndChecksum() {
         val bytes = BackupFormat.write(backup, "0.1.0")
+        assertArrayEquals(byteArrayOf(80, 75, 3, 4), bytes.copyOfRange(0, 4))
         val (envelope, restored) = BackupFormat.read(bytes)
         assertEquals(backup, restored)
+        assertEquals(backup, BackupFormat.read(Json.encodeToString(envelope).encodeToByteArray()).second)
         val edited = Json.encodeToString<BackupEnvelope>(envelope.copy(data = envelope.data.replace("70.0", "80.0")))
         assertThrows(IllegalArgumentException::class.java) { BackupFormat.read(edited.encodeToByteArray()) }
     }

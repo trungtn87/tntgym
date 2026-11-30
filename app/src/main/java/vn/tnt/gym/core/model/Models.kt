@@ -224,6 +224,14 @@ data class ProgressPhoto(
 data class PhotoInfo(val id: String, val recorded: Long, val angle: String, val measurementId: String?)
 
 @Serializable
+data class PortablePreferences(
+    val theme: String,
+    val autoRest: Boolean,
+    val restAlerts: Boolean,
+    val reminders: Set<String>
+)
+
+@Serializable
 data class Archive(
     val exercises: List<Exercise>,
     val programs: List<Program>,
@@ -234,7 +242,8 @@ data class Archive(
     val profile: Profile?,
     val goals: List<Goal>,
     val journal: List<Journal>,
-    val photos: List<ProgressPhoto> = emptyList()
+    val photos: List<ProgressPhoto> = emptyList(),
+    val preferences: PortablePreferences? = null
 ) {
     fun counts() = mapOf(
         "exercises" to exercises.size, "programs" to programs.size, "schedule" to schedule.size,

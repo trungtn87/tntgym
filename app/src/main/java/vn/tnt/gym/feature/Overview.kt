@@ -321,7 +321,11 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
             "Bản sao ngày ${timeLabel(meta.created)} chứa ${archive.sessions.size} buổi tập, ${archive.exercises.size} bài tập và ${archive.journal.size} mục nhật ký và ${archive.photos.size} ảnh. Dữ liệu trên máy được sao lưu trước khi bị thay thế.",
             { preview = null }, "Khôi phục") {
             preview = null
-            vm.run { vm.backups.restore(archive); vm.notify("Đã khôi phục và đối chiếu số bản ghi.") }
+            vm.run {
+                val settingsRestored = vm.backups.restore(archive)
+                vm.notify(if (settingsRestored) "Đã khôi phục và đối chiếu số bản ghi."
+                    else "Đã khôi phục dữ liệu. Thiết lập cần nhập lại.")
+            }
         }
     }
 }
