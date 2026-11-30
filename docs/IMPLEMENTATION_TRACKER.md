@@ -10,4 +10,6 @@
 | 5 | IMPLEMENTED một phần | Backup mã hóa và định kỳ, thông báo, widget, AI_EXPORT theo phạm vi |
 | 6 | BLOCKED một phần | APK release cần danh tính ký của Owner. Xem nghiệm thu để biết phạm vi kiểm tra. |
 
+Bản 0.1.2 đã qua 9 kiểm thử JVM và 5 kiểm thử Android 13 ở chế độ máy bay. APK debug và APK release chưa ký có trên [GitHub Actions](https://github.com/trungtn87/tntgym/actions/runs/46423694812). Các gate yêu cầu thiết bị thật còn mở.
+
 `IMPLEMENTED` ghi phần có mã chạy. `PASS` chỉ dùng kèm bằng chứng kiểm thử cho một tiêu chí cụ thể. Các giới hạn và mục còn thiếu được ghi trong [báo cáo nghiệm thu](FINAL_ACCEPTANCE_REPORT.md).
