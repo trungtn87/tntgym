@@ -15,6 +15,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import vn.tnt.gym.core.backup.BackupFormat
+import vn.tnt.gym.core.analytics.Analytics
 import vn.tnt.gym.core.database.GymDatabase
 import vn.tnt.gym.core.database.GymRepository
 import vn.tnt.gym.core.database.scheduleRestDayMigration
@@ -86,6 +87,36 @@ class RoomFlowTest {
             val dangling = snapshot.copy(sets = snapshot.sets + set.copy(id = "bad", sessionExerciseId = "missing"))
             assertTrue(runCatching { repo.restore(dangling) {} }.isFailure)
             assertEquals(snapshot, repo.snapshot())
+        } finally { db.close() }
+    }
+
+    @Test fun summarizesThreeYearsOfSyntheticHistory() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, GymDatabase::class.java).build()
+        try {
+            val dao = db.gymDao()
+            val day = 86_400_000L
+            val start = 1_600_000_000_000L
+            val sessions = List(1095) { index ->
+                val time = start + day * index
+                Session(id = "qa-session-$index", title = "QA dữ liệu dài hạn", started = time, ended = time + 3_600_000,
+                    zone = "UTC", status = Status.COMPLETED, activeSlot = null)
+            }
+            val movements = sessions.mapIndexed { index, session ->
+                SessionExercise(id = "qa-exercise-$index", sessionId = session.id, exerciseId = "qa-bench",
+                    position = 0, name = "QA bench", muscle = "Ngực", equipment = "Barbell", measure = Measure.LOAD)
+            }
+            val sets = movements.mapIndexed { index, movement ->
+                WorkoutSet(id = "qa-set-$index", sessionExerciseId = movement.id, position = 0,
+                    reps = 10, load = 20.0, completed = true)
+            }
+            dao.insertSessions(sessions)
+            dao.insertMovements(movements)
+            dao.insertSets(sets)
+            val total = Analytics.summarize(dao.range(start, start + day * 1095).first())
+            assertEquals(1095, total.sessions)
+            assertEquals(10950, total.reps)
+            assertEquals(219000.0, total.volume, 0.001)
+            assertEquals(30, dao.range(start + day * 1065, start + day * 1095).first().size)
         } finally { db.close() }
     }
 

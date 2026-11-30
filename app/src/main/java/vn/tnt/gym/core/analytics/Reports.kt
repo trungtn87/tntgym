@@ -20,8 +20,14 @@ data class Report(
     val workout: WorkoutReport? = null,
     val bodyChange: Map<String, Double>? = null,
     val nutritionDailyAverage: Map<String, Double>? = null,
-    val sleepHours: Double? = null
+    val sleepHours: Double? = null,
+    val sessionTitle: String? = null,
+    val health: HealthSummary? = null,
+    val comments: List<String>? = null
 )
+
+@Serializable
+data class HealthSummary(val source: String, val observations: Int, val meanPerRecord: Map<String, Double>)
 
 @Serializable
 data class WorkoutReport(
@@ -45,7 +51,8 @@ data class WorkoutReport(
 object Reports {
     fun build(
         from: String, to: String, zone: ZoneId, sessions: List<SessionDetail>?, plans: List<Schedule>,
-        body: List<Journal>?, nutrition: List<Journal>?, recovery: List<Journal>?
+        body: List<Journal>?, nutrition: List<Journal>?, recovery: List<Journal>?,
+        sessionTitle: String? = null, health: List<Journal>? = null
     ): Report {
         val workout = sessions?.let { details ->
             val totals = Analytics.summarize(details)
@@ -70,8 +77,23 @@ object Reports {
             rows.flatMap { it.metrics.keys }.distinct().associateWith { daily(rows, it).average() }.takeIf { it.isNotEmpty() }
         }
         val sleep = recovery?.let { daily(it, "sleep").takeIf { values -> values.isNotEmpty() }?.average() }
+        val healthSummary = health?.takeIf { it.isNotEmpty() }?.let { entries ->
+            val source = entries.map(Journal::source).distinct().singleOrNull()
+            source?.let {
+                val means = entries.flatMap { entry -> entry.metrics.entries }.groupBy({ value -> value.key }, { value -> value.value })
+                    .mapValues { (_, values) -> values.average() }
+                HealthSummary(it, entries.size, means)
+            }
+        }
+        val comments = workout?.let { w ->
+            buildList {
+                if (w.planned > w.plannedCompleted) add("Có ${w.planned - w.plannedCompleted} buổi theo lịch chưa hoàn thành.")
+                w.muscleSets.maxByOrNull { it.value }?.let { add("Nhóm cơ ghi nhiều set nhất là ${it.key} với ${it.value} set.") }
+            }.takeIf { it.isNotEmpty() }
+        }
         return Report(from = from, toInclusive = to, zone = zone.id, workout = workout, bodyChange = changes,
-            nutritionDailyAverage = nutritionAverage, sleepHours = sleep)
+            nutritionDailyAverage = nutritionAverage, sleepHours = sleep, sessionTitle = sessionTitle, health = healthSummary,
+            comments = comments)
     }
 
     private val json = Json { prettyPrint = true; explicitNulls = false; encodeDefaults = true }
@@ -94,6 +116,7 @@ object Reports {
 
     private fun rows(r: Report): List<Pair<String, String>> = buildList {
         add("Từ ngày" to r.from); add("Đến ngày" to r.toInclusive); add("Múi giờ" to r.zone)
+        r.sessionTitle?.let { add("Buổi tập" to it) }
         r.workout?.let { w ->
             add("Số buổi đã lưu" to w.sessions.toString())
             add("Buổi hoàn thành" to w.completed.toString())
@@ -110,5 +133,11 @@ object Reports {
         r.bodyChange?.forEach { (key, value) -> add("Thay đổi số đo · $key" to value.toString()) }
         r.nutritionDailyAverage?.forEach { (key, value) -> add("Dinh dưỡng trung bình · $key" to value.toString()) }
         r.sleepHours?.let { add("Giấc ngủ trung bình (giờ)" to it.toString()) }
+        r.health?.let { health ->
+            add("Nguồn sức khỏe" to health.source)
+            add("Số bản ghi sức khỏe" to health.observations.toString())
+            health.meanPerRecord.forEach { (metric, mean) -> add("Trung bình trên bản ghi · $metric" to mean.toString()) }
+        }
+        r.comments?.forEach { add("Nhận xét" to it) }
     }
 }

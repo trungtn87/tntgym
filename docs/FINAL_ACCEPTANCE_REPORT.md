@@ -1,4 +1,4 @@
-# Báo cáo nghiệm thu 0.1.1
+# Báo cáo nghiệm thu 0.1.2
 
 ## Phạm vi sản phẩm
 
@@ -13,12 +13,12 @@
 | M07 Nhật ký | IMPLEMENTED một phần | Nghiệm thu hiệu năng nhiều năm |
 | M08 Chỉ số cơ thể | IMPLEMENTED một phần | Nghiệm thu nhiều lịch sử đo và dữ liệu thưa |
 | M09 Ảnh hình thể | IMPLEMENTED một phần | Chất lượng ảnh từ camera, xác thực và kiểm thử ảnh lớn |
-| M10 Phân tích | IMPLEMENTED một phần | Heatmap, biểu đồ so sánh và sơ đồ cơ thể |
+| M10 Phân tích | IMPLEMENTED một phần | Kiểm thử biểu đồ với nhiều kích thước màn hình |
 | M11 Gợi ý | IMPLEMENTED một phần | Đánh giá chững theo nhiều chỉ số và duy trì thiết lập ngưỡng theo bài |
-| M12 Phục hồi | IMPLEMENTED một phần | Sơ đồ cơ thể mặt trước và sau |
-| M13 Dinh dưỡng | IMPLEMENTED một phần | Cấu hình khẩu phần độc lập |
+| M12 Phục hồi | IMPLEMENTED một phần | Kiểm tra thao tác với sơ đồ mặt trước và sau |
+| M13 Dinh dưỡng | IMPLEMENTED một phần | Thực phẩm, khẩu phần và nhật ký nhiều năm trên máy thật |
 | M14 Health Connect | IMPLEMENTED một phần | Kiểm thử trên thiết bị có nguồn dữ liệu thực, đối soát nhiều nguồn |
-| M15 Báo cáo | IMPLEMENTED một phần | Nhận xét tập luyện nâng cao và báo cáo theo từng buổi |
+| M15 Báo cáo | IMPLEMENTED một phần | Nhận xét nâng cao và nghiệm thu trên dữ liệu nhiều nguồn |
 | M16 Backup | IMPLEMENTED một phần | Kiểm thử đổi thiết bị và tệp ảnh dung lượng lớn |
 | M17 Nhắc nhở và widget | IMPLEMENTED một phần | Giờ nhắc cá nhân hóa, nghiệm thu widget và thông báo trên máy thật |
 

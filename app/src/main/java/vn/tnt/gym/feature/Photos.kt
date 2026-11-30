@@ -32,6 +32,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import vn.tnt.gym.core.database.GymDao
@@ -39,6 +40,7 @@ import vn.tnt.gym.core.designsystem.*
 import vn.tnt.gym.core.model.PhotoInfo
 import vn.tnt.gym.core.model.ProgressPhoto
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.YearMonth
@@ -61,6 +63,33 @@ import java.util.Base64
         onDispose {
             lifecycle.removeObserver(observer)
             host?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+    val dao = vm.repository.dao
+    val stream = remember(dao) { dao.photos() }
+    val measurementsFlow = remember(dao) { dao.journal("body", 200) }
+    val measurements by measurementsFlow.collectAsStateWithLifecycle(emptyList())
+    val rows by stream.collectAsStateWithLifecycle(emptyList())
+    var draft by remember { mutableStateOf<String?>(null) }
+    var cameraFile by rememberSaveable { mutableStateOf<String?>(null) }
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    var comparison by rememberSaveable { mutableStateOf<String?>(null) }
+    var month by rememberSaveable { mutableStateOf("Tất cả") }
+    var confirm by remember { mutableStateOf<PhotoInfo?>(null) }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) vm.run { draft = withContext(Dispatchers.IO) { readPhoto(context.contentResolver, uri) } }
+    }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+        val file = cameraFile?.let(::File)
+        cameraFile = null
+        if (file != null) vm.run {
+            try {
+                if (saved) draft = withContext(Dispatchers.IO) {
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.camera", file)
+                    readPhoto(context.contentResolver, uri)
+                }
+            } finally { withContext(Dispatchers.IO) { file.delete() } }
         }
     }
     if (locked.lockPhotos && !unlocked) {
@@ -90,25 +119,6 @@ import java.util.Base64
         }
         return
     }
-    val dao = vm.repository.dao
-    val stream = remember(dao) { dao.photos() }
-    val measurementsFlow = remember(dao) { dao.journal("body", 200) }
-    val measurements by measurementsFlow.collectAsStateWithLifecycle(emptyList())
-    val rows by stream.collectAsStateWithLifecycle(emptyList())
-    var draft by remember { mutableStateOf<String?>(null) }
-    var selected by rememberSaveable { mutableStateOf<String?>(null) }
-    var comparison by rememberSaveable { mutableStateOf<String?>(null) }
-    var month by rememberSaveable { mutableStateOf("Tất cả") }
-    var confirm by remember { mutableStateOf<PhotoInfo?>(null) }
-
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) vm.run { draft = withContext(Dispatchers.IO) { readPhoto(context.contentResolver, uri) } }
-    }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
-        if (bitmap != null) vm.run {
-            draft = withContext(Dispatchers.IO) { encodePhoto(bitmap) }
-        }
-    }
     val zone = ZoneId.systemDefault()
     fun monthOf(row: PhotoInfo) = YearMonth.from(Instant.ofEpochMilli(row.recorded).atZone(zone)).toString()
     val visible = rows.filter { month == "Tất cả" || monthOf(it) == month }
@@ -121,7 +131,24 @@ import java.util.Base64
             }
             Row {
                 Button(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("Chọn ảnh") }
-                TextButton(onClick = { vm.run { camera.launch(null) } }) { Text("Chụp ảnh") }
+                TextButton(onClick = {
+                    vm.run {
+                        val file = withContext(Dispatchers.IO) {
+                            val dir = File(context.cacheDir, "capture").apply { mkdirs() }
+                            val cutoff = System.currentTimeMillis() - 86_400_000
+                            dir.listFiles()?.filter { it.name.startsWith("progress-") && it.lastModified() < cutoff }?.forEach(File::delete)
+                            File.createTempFile("progress-", ".jpg", dir)
+                        }
+                        cameraFile = file.path
+                        try {
+                            camera.launch(FileProvider.getUriForFile(context, "${context.packageName}.camera", file))
+                        } catch (error: Exception) {
+                            cameraFile = null
+                            withContext(Dispatchers.IO) { file.delete() }
+                            throw error
+                        }
+                    }
+                }) { Text("Chụp ảnh") }
             }
         }
         if (rows.isNotEmpty()) item { Options(month, listOf("Tất cả") + rows.map(::monthOf).distinct(), { it }) { month = it } }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2
+
+- Thêm biểu đồ ngày tập và cột theo tuần, sơ đồ đau cơ trước/sau và khẩu phần cho món đã lưu.
+- Chụp ảnh bằng camera hệ thống với ảnh gốc được thu nhỏ trước khi lưu.
+- Báo cáo theo buổi, nhận xét dựa trên dữ liệu và tùy chọn chọn một nguồn Health Connect.
+
 ## 0.1.1
 
 - Lịch có ngày nghỉ và dời nhiều buổi trong cùng một giao dịch.

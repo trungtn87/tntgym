@@ -70,6 +70,9 @@ private val recovery = JournalKind("Phục hồi", "Nhật ký phục hồi", li
     val body by bodyFlow.collectAsStateWithLifecycle(emptyList())
     val totals = remember(sessions) { Analytics.summarize(sessions) }
     val records = remember(sessions) { Analytics.records(sessions) }
+    val days = remember(sessions) { sessions.groupingBy { detail ->
+        Instant.ofEpochMilli(detail.session.started).atZone(ZoneId.systemDefault()).toLocalDate()
+    }.eachCount() }
     val metric = vn.tnt.gym.feature.body.metrics.first { it.key == bodyMetric }
     val points = remember(body, start, end, bodyMetric) {
         body.filter { it.recorded in (start?.millis() ?: Long.MIN_VALUE) until end.millis() }.mapNotNull { row ->
@@ -92,6 +95,14 @@ private val recovery = JournalKind("Phục hồi", "Nhật ký phục hồi", li
                 }
                 TextButton(onClick = history) { Text("Nhật ký tập luyện") }
                 TextButton(onClick = reports) { Text("Báo cáo và xuất dữ liệu") }
+            }
+        }
+        if (days.isNotEmpty()) item {
+            Section("Nhịp tập 6 tuần") {
+                Hint("${days.size} ngày tập trong khoảng đã chọn")
+                ActivityHeatmap(days, end.minusDays(1))
+                Text("Số buổi theo tuần", style = MaterialTheme.typography.titleMedium)
+                WeeklySessions(days, end.minusDays(1))
             }
         }
         item {
@@ -194,6 +205,8 @@ private val recovery = JournalKind("Phục hồi", "Nhật ký phục hồi", li
     var nutritionPeriod by rememberSaveable { mutableLongStateOf(7) }
     var nutritionMetric by rememberSaveable { mutableStateOf("kcal") }
     var activityFactor by rememberSaveable { mutableStateOf<Double?>(null) }
+    var backView by rememberSaveable { mutableStateOf(false) }
+    var portionFood by remember { mutableStateOf<Journal?>(null) }
     var edit by remember { mutableStateOf<Journal?>(null) }
     var delete by remember { mutableStateOf<Journal?>(null) }
     var compare by rememberSaveable { mutableStateOf(false) }
@@ -237,7 +250,7 @@ private val recovery = JournalKind("Phục hồi", "Nhật ký phục hồi", li
                 }
                 TextButton(onClick = { edit = Journal(type = "food", recorded = System.currentTimeMillis(), label = "") }) { Text("Lưu thực phẩm hoặc món") }
                 if (foods.isNotEmpty()) Options("Dùng thực phẩm hoặc món đã lưu", foods, { it.label }) { food ->
-                    edit = food.copy(id = newId(), type = "nutrition", recorded = System.currentTimeMillis())
+                    portionFood = food
                 }
             }
         }
@@ -270,7 +283,14 @@ private val recovery = JournalKind("Phục hồi", "Nhật ký phục hồi", li
             }
         }
         if (type == "recovery") item {
-            Hint("Dữ liệu tự ghi nhận. Thời gian kể từ buổi tập chỉ dùng để tham khảo.")
+            Section("Đau cơ tự ghi nhận") {
+                Hint("Dữ liệu tự ghi nhận. Thời gian kể từ buổi tập chỉ dùng để tham khảo.")
+                val latest = values.firstOrNull { row -> row.metrics.keys.any { it.startsWith("sore") } }
+                latest?.let { Hint("Lần gần nhất · ${timeLabel(it.recorded)}") }
+                Options(if (backView) "Mặt sau" else "Mặt trước", listOf(false, true),
+                    { if (it) "Mặt sau" else "Mặt trước" }) { backView = it }
+                SorenessMap(backView, latest?.metrics.orEmpty())
+            }
         }
         item { Button(onClick = { edit = Journal(type = type, recorded = System.currentTimeMillis()) }) { Text("Thêm ${kind.entry.lowercase(vietnamese)}") } }
         if (values.isEmpty()) item { Hint("Chưa có dữ liệu.") }
@@ -285,6 +305,20 @@ private val recovery = JournalKind("Phục hồi", "Nhật ký phục hồi", li
                     if (type == "nutrition") TextButton(onClick = { edit = entry.copy(id = newId(), recorded = System.currentTimeMillis()) }) { Text("Sao chép") }
                 }
             }
+        }
+    }
+    portionFood?.let { food ->
+        var portion by rememberSaveable { mutableStateOf("1") }
+        val amount = portion.decimal()
+        DialogForm(food.label, { portionFood = null }, confirm = "Dùng khẩu phần",
+            enabled = amount != null && amount > 0 && amount <= 100, save = {
+                val multiplier = checkNotNull(amount)
+                edit = food.copy(id = newId(), type = "nutrition", recorded = System.currentTimeMillis(),
+                    metrics = food.metrics.mapValues { (_, value) -> value * multiplier })
+                portionFood = null
+            }) {
+            Hint("Chỉ số của món lưu cho một khẩu phần.")
+            Field("Số khẩu phần", portion, { portion = it }, numeric = true)
         }
     }
     edit?.let { entry ->
@@ -328,6 +362,7 @@ private val dateTime = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm").withResol
             label = label, notes = notes, metrics = values))
     }) {
         Field("Tên", label, { label = it })
+        if (entry.type == "food") Hint("Nhập chỉ số cho một khẩu phần.")
         Field("Ngày giờ (YYYY-MM-DD HH:mm)", time, { time = it })
         if (entry.type == "nutrition") Options(source, listOf("Thủ công", "Tổng ngày"), { it }) { source = it }
         else if (entry.type == "body") Options(source, listOf("Thủ công", "Thiết bị đo", "Ước tính"), { it }) { source = it }

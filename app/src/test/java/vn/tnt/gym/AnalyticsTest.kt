@@ -81,5 +81,18 @@ class AnalyticsTest {
         assertFalse(export.contains("bodyChange"))
         assertFalse(export.contains("nutritionDailyAverage"))
         assertFalse(export.contains("sleepHours"))
+        assertFalse(export.contains("\"health\""))
+    }
+    @Test fun healthReportKeepsSourcesAndEnergyTypesSeparate() {
+        val watch = Journal(type = "health", recorded = 0, source = "Health Connect · watch",
+            metrics = mapOf("activeKcal" to 110.0, "totalKcal" to 230.0))
+        val phone = watch.copy(source = "Health Connect · phone")
+        fun report(entries: List<Journal>) = Reports.build("2026-01-01", "2026-01-10", ZoneId.of("UTC"),
+            sessions = null, plans = emptyList(), body = null, nutrition = null, recovery = null, health = entries)
+        assertNull(report(listOf(watch, phone)).health)
+        val result = checkNotNull(report(listOf(watch)).health)
+        assertEquals(110.0, result.meanPerRecord["activeKcal"]!!, 0.001)
+        assertEquals(230.0, result.meanPerRecord["totalKcal"]!!, 0.001)
+        assertEquals("Health Connect · watch", result.source)
     }
 }
