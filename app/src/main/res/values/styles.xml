@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">TNT Gym</string>
+    <color name="gym_launcher_background">#192218</color>
+    <style name="Theme.TntGym" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>

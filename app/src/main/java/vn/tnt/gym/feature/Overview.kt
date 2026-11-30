@@ -1,0 +1,327 @@
+package vn.tnt.gym.feature
+
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import vn.tnt.gym.core.analytics.Analytics
+import vn.tnt.gym.core.backup.BackupEnvelope
+import vn.tnt.gym.core.database.ThemeMode
+import vn.tnt.gym.core.database.Reminder
+import vn.tnt.gym.core.designsystem.*
+import vn.tnt.gym.core.model.*
+import java.time.LocalDate
+import java.time.ZoneId
+
+fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone).toInstant().toEpochMilli()
+
+@Composable fun Dashboard(vm: GymViewModel, workout: () -> Unit, calendar: () -> Unit, progress: () -> Unit) {
+    val start = today().minusDays((today().dayOfWeek.value - 1).toLong())
+    val dao = vm.repository.dao
+    val weekFlow = remember(dao, start) { dao.range(start.millis(), start.plusWeeks(1).millis()) }
+    val lastFlow = remember(dao) { dao.history(1, 0) }
+    val scheduleFlow = remember(dao) { dao.schedule() }
+    val exercisesFlow = remember(dao) { dao.exercises() }
+    val bodyFlow = remember(dao) { dao.journal("body", 365) }
+    val recentFlow = remember(dao) { dao.history(90, 0) }
+    val week by weekFlow.collectAsStateWithLifecycle(emptyList())
+    val last by lastFlow.collectAsStateWithLifecycle(emptyList())
+    val schedule by scheduleFlow.collectAsStateWithLifecycle(emptyList())
+    val exercises by exercisesFlow.collectAsStateWithLifecycle(emptyList())
+    val body by bodyFlow.collectAsStateWithLifecycle(emptyList())
+    val recent by recentFlow.collectAsStateWithLifecycle(emptyList())
+    val current = schedule.filter { it.day == today().toEpochDay() && it.status in setOf(Status.PLANNED, Status.IN_PROGRESS) }
+    val plans = schedule.count { it.day in start.toEpochDay()..start.plusDays(6).toEpochDay() && it.status != Status.RESCHEDULED }
+    val totals = remember(week) { Analytics.summarize(week) }
+    val names = remember(exercises) { exercises.associateBy { it.id } }
+    val weights = body.filter { it.metrics.containsKey("weight") }
+    val latest = weights.firstOrNull()
+    val records = remember(recent) { Analytics.records(recent).take(3) }
+
+    Page("Tổng quan") {
+        item { Hint(dayLabel(today().toEpochDay())) }
+        if (current.isEmpty()) item {
+            Section("Hôm nay") {
+                Hint("Chưa có buổi tập chờ thực hiện.")
+                Button(onClick = workout, modifier = Modifier.fillMaxWidth()) { Text("Mở màn hình tập luyện") }
+                TextButton(onClick = calendar) { Text("Xem lịch tập") }
+            }
+        }
+        items(current, key = { it.id }) { plan ->
+            Section(plan.title) {
+                val training = plan.items.mapNotNull { names[it.exerciseId] }
+                if (training.isNotEmpty()) {
+                    Hint(training.map { it.muscle }.distinct().joinToString(" · "))
+                    training.forEach { Text(it.name) }
+                    Hint("${plan.items.sumOf { it.count }} set · Khoảng ${plan.items.sumOf { it.count * (it.restSeconds + 40) } / 60} phút")
+                }
+                Button(onClick = {
+                    if (plan.status == Status.IN_PROGRESS) workout()
+                    else vm.run { vm.repository.start(plan.title, plan.items, plan.id); workout() }
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (plan.status == Status.IN_PROGRESS) "Tiếp tục tập" else "Bắt đầu tập")
+                }
+                TextButton(onClick = calendar) { Text("Mở lịch để đổi ngày") }
+            }
+        }
+        item {
+            Section("Tuần này") {
+                Text("${totals.complete} hoàn thành · $plans theo lịch", style = MaterialTheme.typography.headlineSmall)
+                Hint("${duration(totals.millis)} · ${totals.sets} set · ${num(totals.volume)} kg·rep")
+                val startDay = today().minusDays(6)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    repeat(7) { i ->
+                        val day = startDay.plusDays(i.toLong())
+                        val trained = recent.any { it.session.started in day.millis() until day.plusDays(1).millis() }
+                        Text(day.dayOfMonth.toString() + if (trained) "•" else "")
+                    }
+                }
+                last.firstOrNull()?.let { Hint("Gần nhất · ${it.session.title} · ${timeLabel(it.session.started)}") }
+            }
+        }
+        item {
+            Section("Cân nặng") {
+                if (latest == null) Hint("Chưa có số đo. Thêm cân nặng trong mục Tiến độ.")
+                else {
+                    val latestWeight = checkNotNull(latest.metrics["weight"])
+                    Text("${num(latestWeight)} kg", style = MaterialTheme.typography.headlineSmall)
+                    Hint(timeLabel(latest.recorded))
+                    val latestDate = java.time.Instant.ofEpochMilli(latest.recorded).atZone(ZoneId.systemDefault()).toLocalDate()
+                    listOf(7L, 30L).forEach { days ->
+                        weights.firstOrNull { it.recorded < latestDate.minusDays(days - 1).millis() }?.metrics?.get("weight")?.let {
+                            Hint("$days ngày · ${num(latestWeight - it)} kg")
+                        }
+                    }
+                    TrendChart(weights.take(30).mapNotNull { row -> row.metrics["weight"]?.let { row.recorded to it } }.reversed())
+                }
+                TextButton(onClick = progress) { Text("Xem tiến độ") }
+            }
+        }
+        item {
+            Section("Nhóm cơ và phục hồi") {
+                if (recent.isEmpty()) Hint("Chưa có buổi tập để theo dõi nhóm cơ.")
+                val muscles = recent.flatMap { detail ->
+                    Analytics.performed(detail).filter { it.second.kind != SetKind.WARMUP }.map { it.first.muscle to detail.session.started }
+                }.groupBy({ it.first }, { it.second })
+                muscles.forEach { (muscle, latestTimes) ->
+                    Hint("$muscle · ${totals.muscles[muscle] ?: 0} set tuần này · Gần nhất ${timeLabel(latestTimes.max())}")
+                }
+            }
+        }
+        if (records.isNotEmpty()) item {
+            Section("Kỷ lục từ các buổi gần đây") {
+                records.forEach { Hint("${it.exercise} · ${it.label} ${num(it.value)}") }
+            }
+        }
+    }
+}
+
+@Composable fun ProfileScreen(vm: GymViewModel, settings: () -> Unit, library: () -> Unit) {
+    val profileFlow = remember(vm) { vm.repository.dao.profile() }
+    val goalsFlow = remember(vm) { vm.repository.dao.goals() }
+    val profile by profileFlow.collectAsStateWithLifecycle(null)
+    val goals by goalsFlow.collectAsStateWithLifecycle(emptyList())
+    var editing by remember { mutableStateOf(false) }
+    Page("Cá nhân") {
+        item {
+            Section(profile?.name?.takeIf(String::isNotBlank) ?: "Hồ sơ của bạn") {
+                val value = profile
+                if (value == null) Hint("Thông tin hồ sơ là tùy chọn.")
+                else {
+                    if (value.goal.isNotBlank()) Text(value.goal)
+                    if (value.weekly != null) Hint("${value.weekly} buổi mỗi tuần")
+                    if (value.height != null) Hint("Chiều cao ${num(value.height)} cm")
+                    if (value.targetWeight != null) Hint("Mục tiêu ${num(value.targetWeight)} kg")
+                }
+                Button(onClick = { editing = true }) { Text("Chỉnh sửa hồ sơ") }
+            }
+        }
+        item {
+            TextButton(onClick = library) { Text("Thư viện bài tập") }
+            TextButton(onClick = settings) { Text("Cài đặt và sao lưu") }
+        }
+        if (goals.isNotEmpty()) item { Text("Lịch sử mục tiêu", style = MaterialTheme.typography.titleLarge) }
+        items(goals, key = { it.id }) { goal ->
+            ListItem(headlineContent = { Text(goal.name.ifBlank { "Mục tiêu cân nặng" }) },
+                supportingContent = { Hint(timeLabel(goal.recorded) + (goal.weight?.let { " · ${num(it)} kg" } ?: "")) })
+        }
+    }
+    if (editing) ProfileForm(vm, profile ?: Profile()) { editing = false }
+}
+
+@Composable private fun ProfileForm(vm: GymViewModel, value: Profile, close: () -> Unit) {
+    var draft by remember { mutableStateOf(value) }
+    var height by rememberSaveable { mutableStateOf(input(value.height)) }
+    var initial by rememberSaveable { mutableStateOf(input(value.initialWeight)) }
+    var target by rememberSaveable { mutableStateOf(input(value.targetWeight)) }
+    var weekly by rememberSaveable { mutableStateOf(value.weekly?.toString().orEmpty()) }
+    var duration by rememberSaveable { mutableStateOf(value.duration?.toString().orEmpty()) }
+    val valid = listOf(height, initial, target).all { it.isBlank() || (it.decimal() ?: 0.0) > 0 } &&
+        (weekly.isBlank() || (weekly.whole() ?: 0) in 1..7) && (duration.isBlank() || (duration.whole() ?: 0) > 0) &&
+        (draft.birth.isBlank() || draft.birth.day()?.let { !it.isAfter(today()) } == true)
+    DialogForm("Hồ sơ và mục tiêu", close, enabled = valid, save = {
+        vm.run { vm.repository.profile(draft.copy(height = height.decimal(), initialWeight = initial.decimal(),
+            targetWeight = target.decimal(), weekly = weekly.whole(), duration = duration.whole())) }
+        close()
+    }) {
+        Field("Tên hiển thị", draft.name, { draft = draft.copy(name = it) })
+        Field("Ngày sinh (YYYY-MM-DD)", draft.birth, { draft = draft.copy(birth = it) })
+        Field("Giới tính", draft.gender, { draft = draft.copy(gender = it) })
+        Field("Chiều cao (cm)", height, { height = it }, numeric = true)
+        Field("Cân nặng ban đầu (kg)", initial, { initial = it }, numeric = true)
+        Field("Cân nặng mục tiêu (kg)", target, { target = it }, numeric = true)
+        Field("Kinh nghiệm tập luyện", draft.experience, { draft = draft.copy(experience = it) })
+        Options("Chọn mục tiêu", listOf("Tăng cơ", "Giảm mỡ", "Tăng sức mạnh", "Duy trì thể trạng",
+            "Cải thiện vóc dáng", "Tăng sức bền"), { it }) { draft = draft.copy(goal = it) }
+        Field("Mục tiêu", draft.goal, { draft = draft.copy(goal = it) })
+        Field("Số buổi mỗi tuần", weekly, { weekly = it }, numeric = true)
+        Field("Thời lượng mỗi buổi (phút)", duration, { duration = it }, numeric = true)
+        Field("Thiết bị hiện có", draft.equipment, { draft = draft.copy(equipment = it) })
+        Field("Nhóm cơ ưu tiên", draft.muscles, { draft = draft.copy(muscles = it) })
+        Field("Ghi chú thể chất", draft.condition, { draft = draft.copy(condition = it) }, singleLine = false)
+        Field("Bài tập muốn hạn chế", draft.avoid, { draft = draft.copy(avoid = it) })
+    }
+}
+
+@Composable fun SettingsScreen(vm: GymViewModel, back: () -> Unit) {
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var pendingReminder by rememberSaveable { mutableStateOf<String?>(null) }
+    val directory = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) vm.run {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            vm.preferences.backupTree(uri.toString())
+            vm.notify("Đã bật sao lưu mỗi tuần.")
+        }
+    }
+    var operation by remember { mutableStateOf<String?>(null) }
+    var password by remember { mutableStateOf("") }
+    var includePhotos by rememberSaveable { mutableStateOf(false) }
+    var selectedUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var preview by remember { mutableStateOf<Pair<BackupEnvelope, Archive>?>(null) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        val reminder = pendingReminder
+        pendingReminder = null
+        if (allowed) vm.run {
+            if (reminder == null) vm.preferences.restAlerts(true) else vm.preferences.reminder(reminder, true)
+        } else vm.notify("Thông báo chưa được cấp quyền.")
+    }
+    val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        uri?.let { vm.export(it, password, includePhotos) }
+        password = ""
+    }
+    val recover = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        uri?.let { vm.run { vm.backups.exportRecovery(it); vm.notify("Đã xuất bản sao trước khôi phục.") } }
+    }
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            selectedUri = uri
+            password = ""
+            operation = "restore"
+        }
+    }
+    Page("Cài đặt") {
+        item { TextButton(onClick = back) { Text("Quay lại") } }
+        item {
+            Section("Giao diện") {
+                Options(settings.theme.label, ThemeMode.entries, ThemeMode::label) { value -> vm.run { vm.preferences.theme(value) } }
+            }
+        }
+        item {
+            Section("Đồng hồ nghỉ") {
+                Row {
+                    Text("Tự bắt đầu sau khi hoàn thành set", Modifier.weight(1f).padding(top = 12.dp))
+                    Switch(settings.autoRest, { vm.run { vm.preferences.autoRest(it) } })
+                }
+                Row {
+                    Text("Thông báo khi hết giờ nghỉ", Modifier.weight(1f).padding(top = 12.dp))
+                    Switch(settings.restAlerts, { value ->
+                        if (value && Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        else vm.run { vm.preferences.restAlerts(value) }
+                    })
+                }
+            }
+        }
+        item {
+            Section("Riêng tư") {
+                Row {
+                    Text("Khóa nhật ký hình thể", Modifier.weight(1f).padding(top = 12.dp))
+                    Switch(settings.lockPhotos, { enabled ->
+                        val secure = context.getSystemService(android.app.KeyguardManager::class.java).isDeviceSecure
+                        if (enabled && !secure) vm.notify("Thiết lập khóa màn hình trước khi bật bảo vệ.")
+                        else vm.run { vm.preferences.lockPhotos(enabled) }
+                    }, enabled = !settings.lockPhotos)
+                }
+                if (settings.lockPhotos) Hint("Mở nhật ký bằng khóa màn hình để tắt bảo vệ.")
+            }
+        }
+        item {
+            Section("Nhắc nhở") {
+                Reminder.entries.forEach { reminder ->
+                    Row {
+                        Text(reminder.label, Modifier.weight(1f).padding(top = 12.dp))
+                        Switch(reminder.id in settings.reminders, { enabled ->
+                            if (enabled && Build.VERSION.SDK_INT >= 33) {
+                                pendingReminder = reminder.id
+                                permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else vm.run { vm.preferences.reminder(reminder.id, enabled) }
+                        })
+                    }
+                }
+            }
+        }
+        item {
+            Section("Sao lưu và chuyển thiết bị") {
+                Hint("Bản sao lưu chứa dữ liệu cá nhân. Hãy đặt mật khẩu nếu lưu ở vị trí người khác có thể truy cập.")
+                Button(onClick = { password = ""; operation = "export" }) { Text("Xuất bản sao lưu") }
+                OutlinedButton(onClick = { open.launch(arrayOf("*/*")) }) { Text("Chọn bản sao để khôi phục") }
+                TextButton(onClick = { recover.launch("tnt-gym-truoc-khoi-phuc.tntgym") }) { Text("Xuất bản sao trước khôi phục") }
+                Hint("Sao lưu mỗi tuần lưu dữ liệu dạng đọc được, không gồm ảnh, vào thư mục bạn chọn.")
+                if (settings.backupTree == null) TextButton(onClick = { directory.launch(null) }) { Text("Bật sao lưu mỗi tuần") }
+                else TextButton(onClick = { vm.run { vm.preferences.backupTree(null) } }) { Text("Tắt sao lưu mỗi tuần") }
+            }
+        }
+    }
+    operation?.let { action ->
+        DialogForm(if (action == "export") "Xuất bản sao lưu" else "Đọc bản sao lưu",
+            { operation = null; password = "" }, if (action == "export") "Chọn nơi lưu" else "Kiểm tra tệp",
+            enabled = action != "export" || password.isEmpty() || password.length >= 12, save = {
+                operation = null
+                if (action == "export") create.launch("tnt-gym-${today()}.tntgym")
+                else {
+                    val secret = password
+                    password = ""
+                    selectedUri?.let { uri -> vm.run { preview = vm.backups.preview(uri, secret) } }
+                }
+            }) {
+            Hint(if (action == "export") "Bỏ trống để lưu dạng đọc được. Mật khẩu mã hóa cần ít nhất 12 ký tự."
+                else "Nhập mật khẩu nếu bản sao lưu đã được mã hóa.")
+            if (action == "export") Row {
+                Checkbox(includePhotos, { includePhotos = it })
+                Text("Bao gồm ảnh hình thể", Modifier.padding(top = 12.dp))
+            }
+            OutlinedTextField(password, { password = it }, label = { Text("Mật khẩu") }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+        }
+    }
+    preview?.let { (meta, archive) ->
+        Confirm("Khôi phục dữ liệu?",
+            "Bản sao ngày ${timeLabel(meta.created)} chứa ${archive.sessions.size} buổi tập, ${archive.exercises.size} bài tập và ${archive.journal.size} mục nhật ký và ${archive.photos.size} ảnh. Dữ liệu trên máy được sao lưu trước khi bị thay thế.",
+            { preview = null }, "Khôi phục") {
+            preview = null
+            vm.run { vm.backups.restore(archive); vm.notify("Đã khôi phục và đối chiếu số bản ghi.") }
+        }
+    }
+}
