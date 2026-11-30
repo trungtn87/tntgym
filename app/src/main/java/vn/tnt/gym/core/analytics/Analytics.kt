@@ -39,6 +39,14 @@ object Analytics {
         )
     }
 
+    fun equivalent(first: SessionDetail, second: SessionDetail): Boolean {
+        fun layout(detail: SessionDetail) = detail.movements.sortedBy { it.movement.position }.map {
+            with(it.movement) { listOf(exerciseId, measure, equipment, targetMin, targetMax, plannedSets) }
+        }
+        val expected = layout(first)
+        return expected.isNotEmpty() && expected == layout(second)
+    }
+
     fun records(sessions: List<SessionDetail>): List<Record> {
         val entries = sessions.flatMap { session ->
             performed(session).filter { it.second.kind != SetKind.WARMUP }.map { (movement, set) ->
@@ -48,18 +56,19 @@ object Analytics {
         return entries.groupBy { listOf(it.movement.exerciseId, it.movement.measure, it.movement.equipment, it.set.perHand) }
             .values.flatMap { group ->
                 val first = group.first().movement
+                val comparisonId = listOf(first.exerciseId, first.measure.name, first.equipment, group.first().set.perHand).joinToString("|")
                 fun record(label: String, score: (Result) -> Double?): Record? =
-                    group.mapNotNull { result -> score(result)?.let { Record(first.name, label, it, result.at) } }
+                    group.mapNotNull { result -> score(result)?.let { Record(first.name, label, it, result.at, comparisonId) } }
                         .maxWithOrNull(compareBy<Record> { it.value }.thenBy { -it.at })
                 val repsAtLoad = group.filter { externalLoad(it.set, it.movement.measure) != null && it.set.reps != null }
                     .groupBy { externalLoad(it.set, it.movement.measure) }
                     .mapNotNull { (load, entries) ->
                         val best = entries.maxWithOrNull(compareBy<Result> { it.set.reps }.thenBy { -it.at })
-                        best?.let { Record(first.name, "Rep tại $load kg", checkNotNull(it.set.reps).toDouble(), it.at) }
+                        best?.let { Record(first.name, "Rep tại $load kg", checkNotNull(it.set.reps).toDouble(), it.at, comparisonId) }
                     }
                 val sessionVolume = group.groupBy(Result::sessionId).values.mapNotNull { entries ->
                     val volumes = entries.mapNotNull { volume(it.set, it.movement.measure) }
-                    if (volumes.isEmpty()) null else Record(first.name, "Volume buổi (kg·rep)", volumes.sum(), entries.first().at)
+                    if (volumes.isEmpty()) null else Record(first.name, "Volume buổi (kg·rep)", volumes.sum(), entries.first().at, comparisonId)
                 }.maxWithOrNull(compareBy<Record> { it.value }.thenBy { -it.at })
                 listOfNotNull(
                     record("Tạ (kg)") { externalLoad(it.set, it.movement.measure) },
@@ -91,6 +100,6 @@ object Analytics {
 
     data class Summary(val sessions: Int, val complete: Int, val sets: Int, val reps: Int,
         val volume: Double, val millis: Long, val muscles: Map<String, Int>)
-    data class Record(val exercise: String, val label: String, val value: Double, val at: Long)
+    data class Record(val exercise: String, val label: String, val value: Double, val at: Long, val comparisonId: String)
     private data class Result(val movement: SessionExercise, val set: WorkoutSet, val at: Long, val sessionId: String)
 }

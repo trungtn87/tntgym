@@ -37,9 +37,9 @@ class GymWidget : GlanceAppWidget() {
         val epoch = now.toEpochDay()
         val first = epoch - now.dayOfWeek.value + 1
         val row = dao.scheduleBetween(first, first + 6).first()
-        val today = row.firstOrNull { it.day == epoch && it.status in setOf(Status.PLANNED, Status.IN_PROGRESS) }
+        val today = row.firstOrNull { it.day == epoch && !it.restDay && it.status in setOf(Status.PLANNED, Status.IN_PROGRESS) }
         val muscles = today?.items?.mapNotNull { dao.exercise(it.exerciseId)?.muscle }?.distinct().orEmpty()
-        val planned = row.count { it.status != Status.RESCHEDULED }
+        val planned = row.count { it.status != Status.RESCHEDULED && !it.restDay }
         val done = row.count { it.status == Status.COMPLETED }
         val weigh = dao.journal("body", 120).first().firstNotNullOfOrNull { it.metrics["weight"] }
         val open = Intent(context, MainActivity::class.java).putExtra(MainActivity.OPEN_WORKOUT, true)

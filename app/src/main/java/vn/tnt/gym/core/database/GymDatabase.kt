@@ -2,6 +2,8 @@ package vn.tnt.gym.core.database
 
 import android.content.Context
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -49,7 +51,7 @@ interface GymDao {
     @Query("SELECT * FROM workout_schedule ORDER BY day, minute") fun schedule(): Flow<List<Schedule>>
     @Query("SELECT * FROM workout_schedule WHERE day BETWEEN :from AND :to ORDER BY day, minute")
     fun scheduleBetween(from: Long, to: Long): Flow<List<Schedule>>
-    @Query("SELECT * FROM workout_schedule WHERE status = 'PLANNED' AND day >= :from AND minute IS NOT NULL ORDER BY day, minute")
+    @Query("SELECT * FROM workout_schedule WHERE status = 'PLANNED' AND restDay = 0 AND day >= :from AND minute IS NOT NULL ORDER BY day, minute")
     suspend fun upcomingSchedule(from: Long): List<Schedule>
     @Query("SELECT * FROM workout_schedule WHERE id = :id") suspend fun schedule(id: String): Schedule?
     @Upsert suspend fun save(value: Schedule)
@@ -68,7 +70,7 @@ interface GymDao {
         JOIN session_exercises e ON e.id = s.sessionExerciseId
         JOIN workout_sessions w ON w.id = e.sessionId
         WHERE e.exerciseId = :exerciseId AND e.measure = :measure AND e.equipment = :equipment
-          AND w.ended IS NOT NULL AND e.skipped = 0 AND s.completed = 1 AND s.kind = 'WORK'
+          AND w.ended IS NOT NULL AND e.skipped = 0 AND s.completed = 1 AND s.kind != 'WARMUP'
           AND s.perHand = :perHand AND (:exclude IS NULL OR w.id != :exclude)
         ORDER BY w.ended DESC, s.position LIMIT 1
     """)
@@ -140,16 +142,24 @@ interface GymDao {
 @Database(
     entities = [Exercise::class, Program::class, Schedule::class, Session::class, SessionExercise::class,
         WorkoutSet::class, Profile::class, Goal::class, Journal::class, ProgressPhoto::class],
-    version = 1
+    version = 2
 )
 @TypeConverters(Columns::class)
 abstract class GymDatabase : RoomDatabase() {
     abstract fun gymDao(): GymDao
 }
 
+val scheduleRestDayMigration = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE workout_schedule ADD COLUMN restDay INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
 @Module @InstallIn(SingletonComponent::class)
 object DatabaseModule {
     @Provides @Singleton
     fun database(@ApplicationContext context: Context): GymDatabase =
-        Room.databaseBuilder(context, GymDatabase::class.java, "tnt-gym.db").build()
+        Room.databaseBuilder(context, GymDatabase::class.java, "tnt-gym.db")
+            .addMigrations(scheduleRestDayMigration)
+            .build()
 }

@@ -52,6 +52,23 @@ import java.time.ZoneId
     val movements = detail.movements.sortedBy { it.movement.position }
     val movement = movements.firstOrNull { it.movement.id == current } ?: movements.firstOrNull()
     val pendingIds = movements.filter { !it.movement.skipped && (it.sets.isEmpty() || it.sets.any { s -> !s.completed }) }.map { it.movement.id }
+    val previousFlow = remember(vm, session.started) {
+        vm.repository.dao.range(Long.MIN_VALUE, session.started)
+    }
+    val previous: List<SessionDetail>? by if (showFinish || history) {
+        previousFlow.collectAsStateWithLifecycle(null)
+    } else remember { mutableStateOf(null) }
+    val previousStats = remember(previous, detail) {
+        previous?.firstOrNull { Analytics.equivalent(detail, it) }?.let { it.session.started to Analytics.summarize(listOf(it)) }
+    }
+    val newRecords = remember(previous, detail, showFinish) {
+        if ((showFinish || history) && previous != null) {
+            val old = Analytics.records(previous.orEmpty()).associateBy { it.comparisonId to it.label }
+            Analytics.records(listOf(detail)).filter { value ->
+                old[value.comparisonId to value.label]?.let { value.value > it.value } ?: true
+            }.take(8)
+        } else emptyList()
+    }
     Page(session.title) {
         item {
             if (history) Hint(timeLabel(session.started)) else SessionClock(session, vm)
@@ -77,6 +94,8 @@ import java.time.ZoneId
                 TextButton(onClick = { showFinish = true }) { Text("Sửa ghi chú buổi") }
                 Hint("Thời lượng ${duration(summary.millis)} · ${statusLabel(session.status)}")
                 if (session.notes.isNotBlank()) Text(session.notes)
+                if (newRecords.isNotEmpty()) Hint("Kỷ lục ở thời điểm ghi · " + newRecords.take(3)
+                    .joinToString(" · ") { "${it.exercise} ${it.label} ${num(it.value)}" })
             }
         }
         if (movements.isEmpty()) item { Hint("Chưa có bài tập trong buổi.") }
@@ -84,9 +103,12 @@ import java.time.ZoneId
             Options(movement?.movement?.name.orEmpty(), movements, { it.movement.name }) { current = it.movement.id }
         }
         items(if (history) movements else listOfNotNull(movement), key = { it.movement.id }) { entry ->
-            MovementEditor(vm, entry, advanced || history, history, { pick = entry.movement.id }) { suggested ->
-                current = movements.firstOrNull { it.movement.id == suggested }?.movement?.id
-                    ?: pendingIds.firstOrNull { it != entry.movement.id }
+            MovementEditor(vm, entry, advanced || history, history, { pick = entry.movement.id }) {
+                val group = entry.movement.group
+                val others = movements.filter { it.movement.id != entry.movement.id && it.movement.id in pendingIds }
+                current = others.firstOrNull { group != null && it.movement.group == group }?.movement?.id
+                    ?: others.firstOrNull { it.movement.position > entry.movement.position }?.movement?.id
+                    ?: others.firstOrNull()?.movement?.id ?: entry.movement.id
             }
         }
     }
@@ -116,7 +138,18 @@ import java.time.ZoneId
                 showFinish = false
             }) {
             Text("${summary.sets} set · ${summary.reps} rep · ${num(summary.volume)} kg·rep")
-            if (!history) Row { Checkbox(partial, { partial = it }); Text("Lưu buổi tập dở", Modifier.padding(top = 12.dp)) }
+            if (!history) {
+                val full = movements.count { !it.movement.skipped && it.sets.isNotEmpty() && it.sets.all(WorkoutSet::completed) }
+                Hint("$full/${movements.size} bài hoàn thành · ${duration(System.currentTimeMillis() - session.started)}")
+                previousStats?.let { (at, stats) ->
+                    Hint("Buổi tương đương ${timeLabel(at)} · ${summary.sets - stats.sets} set · ${num(summary.volume - stats.volume)} kg·rep")
+                }
+                if (newRecords.isNotEmpty()) {
+                    Text("Kỷ lục trong buổi")
+                    newRecords.forEach { Hint("${it.exercise} · ${it.label} ${num(it.value)}") }
+                }
+                Row { Checkbox(partial, { partial = it }); Text("Lưu buổi tập dở", Modifier.padding(top = 12.dp)) }
+            }
             Field("Mức độ gắng sức (0–10)", rpe, { rpe = it }, numeric = true)
             Field("Ghi chú", notes, { notes = it }, singleLine = false)
         }
@@ -155,7 +188,7 @@ import java.time.ZoneId
 
 @Composable private fun MovementEditor(
     vm: GymViewModel, entry: MovementDetail, advanced: Boolean, history: Boolean,
-    replace: () -> Unit, next: (String?) -> Unit
+    replace: () -> Unit, next: () -> Unit
 ) {
     val movement = entry.movement
     var editNotes by remember { mutableStateOf(false) }
@@ -190,7 +223,7 @@ import java.time.ZoneId
         if (!history) Row {
             TextButton(onClick = { vm.run { vm.repository.reorder(movement.id, -1) } }) { Text("Lên") }
             TextButton(onClick = { vm.run { vm.repository.reorder(movement.id, 1) } }) { Text("Xuống") }
-            TextButton(onClick = { next(null) }) { Text("Bài tiếp theo") }
+            TextButton(onClick = next) { Text(if (movement.group == null) "Bài tiếp theo" else "Chuyển superset") }
         }
     }
     if (editNotes) {
@@ -283,6 +316,9 @@ import java.time.ZoneId
     var offset by rememberSaveable { mutableIntStateOf(0) }
     var period by rememberSaveable { mutableStateOf("Tất cả") }
     var query by rememberSaveable { mutableStateOf("") }
+    var filterProgram by rememberSaveable { mutableStateOf<String?>(null) }
+    val programsFlow = remember(vm) { vm.repository.dao.programs() }
+    val programs by programsFlow.collectAsStateWithLifecycle(emptyList())
     var id by rememberSaveable { mutableStateOf<String?>(null) }
     var delete by remember { mutableStateOf(false) }
     val now = today()
@@ -294,8 +330,8 @@ import java.time.ZoneId
         "Năm nay" -> now.withDayOfYear(1)
         else -> null
     }
-    val stream = remember(vm, offset, start, zone, query) {
-        if (start != null || query.isNotBlank()) vm.repository.dao.range(
+    val stream = remember(vm, offset, start, zone, query, filterProgram) {
+        if (start != null || query.isNotBlank() || filterProgram != null) vm.repository.dao.range(
             start?.atStartOfDay(zone)?.toInstant()?.toEpochMilli() ?: Long.MIN_VALUE,
             Long.MAX_VALUE
         ) else vm.repository.dao.history(30, offset)
@@ -318,11 +354,16 @@ import java.time.ZoneId
         item { TextButton(onClick = back) { Text("Quay lại") } }
         item { Options(period, listOf("Tất cả", "Hôm nay", "Tuần này", "Tháng này", "Năm nay"), { it }) { period = it; offset = 0 } }
         item { Field("Tìm buổi, bài tập hoặc nhóm cơ", query, { query = it; offset = 0 }) }
-        val visible = if (query.isBlank()) page else page.filter { session ->
-            val needle = searchKey(query)
-            searchKey(session.session.title).contains(needle) || session.movements.any {
-                searchKey(it.movement.name + " " + it.movement.muscle).contains(needle)
-            }
+        if (programs.isNotEmpty()) item {
+            Options(programs.firstOrNull { it.id == filterProgram }?.name ?: "Tất cả giáo án", listOf(null) + programs,
+                { it?.name ?: "Tất cả giáo án" }) { filterProgram = it?.id; offset = 0 }
+        }
+        val needle = searchKey(query)
+        val visible = page.filter { session ->
+            (filterProgram == null || filterProgram == session.session.programId) &&
+                (searchKey(session.session.title).contains(needle) || session.movements.any {
+                    searchKey(it.movement.name + " " + it.movement.muscle).contains(needle)
+                })
         }
         if (visible.isEmpty()) item { Hint("Chưa có buổi tập phù hợp.") }
         items(visible, key = { it.session.id }) { detail ->
@@ -333,7 +374,7 @@ import java.time.ZoneId
                 TextButton(onClick = { id = detail.session.id }) { Text("Xem buổi tập") }
             }
         }
-        if (start == null && query.isBlank()) item {
+        if (start == null && query.isBlank() && filterProgram == null) item {
             Row {
                 if (offset > 0) TextButton(onClick = { offset = (offset - 30).coerceAtLeast(0) }) { Text("Mới hơn") }
                 if (page.size == 30) TextButton(onClick = { offset += 30 }) { Text("Cũ hơn") }

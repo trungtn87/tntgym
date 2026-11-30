@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1
+
+- Lịch có ngày nghỉ và dời nhiều buổi trong cùng một giao dịch.
+- Giáo án bổ sung kéo để đổi thứ tự và RPE mục tiêu.
+- Nhật ký lọc theo giáo án. Màn kết thúc so sánh buổi tương đương và kỷ lục.
+- Migration Room 1 → 2 giữ lịch hiện có.
+
 ## 0.1.0
 
 - Project Android native, tiếng Việt, Room và Compose Material 3.

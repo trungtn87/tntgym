@@ -49,7 +49,7 @@ object Reports {
     ): Report {
         val workout = sessions?.let { details ->
             val totals = Analytics.summarize(details)
-            val eligible = plans.filter { it.status != Status.RESCHEDULED }
+            val eligible = plans.filter { it.status != Status.RESCHEDULED && !it.restDay }
             val complete = eligible.count { it.status == Status.COMPLETED }
             WorkoutReport(totals.sessions, totals.complete, details.count { it.session.status == Status.PARTIAL },
                 eligible.size, complete, eligible.count { it.status == Status.SKIPPED },

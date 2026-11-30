@@ -44,7 +44,9 @@ class GymRepository @Inject constructor(
     suspend fun generateSchedule(program: Program, days: Set<Int>, minute: Int?) = db.withTransaction {
         require(program.templates.isNotEmpty() && days.isNotEmpty() && program.weeks in 1..52)
         val start = LocalDate.ofEpochDay(program.startDay ?: LocalDate.now().toEpochDay())
-        val existing = dao.allSchedule().filter { it.programId == program.id }.map { it.day }.toSet()
+        val existing = dao.allSchedule().filter {
+            it.programId == program.id || (it.restDay && it.status == Status.PLANNED)
+        }.map { it.day }.toSet()
         var index = 0
         repeat(program.weeks * 7) { offset ->
             val day = start.plusDays(offset.toLong())
@@ -59,9 +61,22 @@ class GymRepository @Inject constructor(
 
     suspend fun move(value: Schedule, day: Long, minute: Int?) = db.withTransaction {
         val current = dao.schedule(value.id) ?: return@withTransaction
-        if (current.status != Status.PLANNED || (current.day == day && current.minute == minute)) return@withTransaction
+        movePlanned(current, day, minute)
+    }
+
+    suspend fun moveMany(ids: Set<String>, days: Long): Int = db.withTransaction {
+        require(days in -365..365 && days != 0L)
+        ids.count { id ->
+            val current = dao.schedule(id)
+            current != null && movePlanned(current, current.day + days, current.minute)
+        }
+    }
+
+    private suspend fun movePlanned(current: Schedule, day: Long, minute: Int?): Boolean {
+        if (current.status != Status.PLANNED || (current.day == day && current.minute == minute)) return false
         dao.save(current.copy(status = Status.RESCHEDULED))
         dao.save(current.copy(id = newId(), day = day, minute = minute, previousId = current.id))
+        return true
     }
 
     suspend fun skip(id: String) = db.withTransaction {
@@ -73,7 +88,7 @@ class GymRepository @Inject constructor(
         db.withTransaction {
             dao.activeNow()?.let { return@withTransaction it.id }
             val planned = scheduleId?.let { dao.schedule(it) }
-            check(scheduleId == null || planned?.status == Status.PLANNED) { "Buổi này đã được xử lý." }
+            check(scheduleId == null || (planned?.status == Status.PLANNED && !planned.restDay)) { "Buổi này đã được xử lý." }
             val session = Session(
                 title = planned?.title ?: title,
                 started = System.currentTimeMillis(),
@@ -120,7 +135,7 @@ class GymRepository @Inject constructor(
         repeat(item.count) { position ->
             dao.insert(WorkoutSet(
                 sessionExerciseId = movement.id, position = position, kind = item.kind,
-                load = item.load ?: previous?.load, reps = previous?.reps, rir = item.rir,
+                load = item.load ?: previous?.load, reps = previous?.reps, rir = item.rir, rpe = item.rpe,
                 bodyKg = previous?.bodyKg, seconds = previous?.seconds, distanceKm = previous?.distanceKm,
                 speedKmh = previous?.speedKmh, incline = previous?.incline, perHand = perHand
             ))

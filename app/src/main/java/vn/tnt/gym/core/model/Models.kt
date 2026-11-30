@@ -1,5 +1,6 @@
 package vn.tnt.gym.core.model
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -60,7 +61,8 @@ data class Prescription(
     val rir: Double? = null,
     val notes: String = "",
     val group: String? = null,
-    val perHand: Boolean = false
+    val perHand: Boolean = false,
+    val rpe: Double? = null
 )
 
 @Serializable data class Template(val id: String = newId(), val name: String, val items: List<Prescription>)
@@ -88,7 +90,8 @@ data class Schedule(
     val items: List<Prescription> = emptyList(),
     val status: Status = Status.PLANNED,
     val previousId: String? = null,
-    val programId: String? = null
+    val programId: String? = null,
+    @ColumnInfo(defaultValue = "0") val restDay: Boolean = false
 )
 
 @Serializable

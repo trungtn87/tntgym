@@ -42,8 +42,8 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
     val exercises by exercisesFlow.collectAsStateWithLifecycle(emptyList())
     val body by bodyFlow.collectAsStateWithLifecycle(emptyList())
     val recent by recentFlow.collectAsStateWithLifecycle(emptyList())
-    val current = schedule.filter { it.day == today().toEpochDay() && it.status in setOf(Status.PLANNED, Status.IN_PROGRESS) }
-    val plans = schedule.count { it.day in start.toEpochDay()..start.plusDays(6).toEpochDay() && it.status != Status.RESCHEDULED }
+    val current = schedule.filter { it.day == today().toEpochDay() && !it.restDay && it.status in setOf(Status.PLANNED, Status.IN_PROGRESS) }
+    val plans = schedule.count { it.day in start.toEpochDay()..start.plusDays(6).toEpochDay() && it.status != Status.RESCHEDULED && !it.restDay }
     val totals = remember(week) { Analytics.summarize(week) }
     val names = remember(exercises) { exercises.associateBy { it.id } }
     val weights = body.filter { it.metrics.containsKey("weight") }

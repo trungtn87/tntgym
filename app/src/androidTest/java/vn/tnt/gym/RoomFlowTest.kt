@@ -2,6 +2,8 @@ package vn.tnt.gym
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.testing.MigrationTestHelper
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.async
@@ -9,17 +11,39 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import vn.tnt.gym.core.backup.BackupFormat
 import vn.tnt.gym.core.database.GymDatabase
 import vn.tnt.gym.core.database.GymRepository
+import vn.tnt.gym.core.database.scheduleRestDayMigration
 import vn.tnt.gym.core.model.*
 import java.time.LocalDate
 
 @RunWith(AndroidJUnit4::class)
 class RoomFlowTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
+    @get:Rule val migrations = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), GymDatabase::class.java)
+
+    @Test fun scheduleMigrationKeepsExistingRows() {
+        val name = "tnt-migration-${newId()}.db"
+        try {
+            migrations.createDatabase(name, 1).use { old ->
+                old.execSQL("""
+                    INSERT INTO workout_schedule (id, day, minute, title, items, status, previousId, programId)
+                    VALUES ('plan', 20000, 1020, 'Tập chân', '[]', 'PLANNED', NULL, NULL)
+                """.trimIndent())
+            }
+            migrations.runMigrationsAndValidate(name, 2, true, scheduleRestDayMigration).use { db ->
+                db.query("SELECT title, restDay FROM workout_schedule WHERE id = 'plan'").use { row ->
+                    assertTrue(row.moveToFirst())
+                    assertEquals("Tập chân", row.getString(0))
+                    assertEquals(0, row.getInt(1))
+                }
+            }
+        } finally { context.deleteDatabase(name) }
+    }
 
     @Test fun scheduledWorkoutSnapshotsAndRoundTrips() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(context, GymDatabase::class.java).build()
@@ -69,21 +93,23 @@ class RoomFlowTest {
         val name = "tnt-test-${newId()}.db"
         fun open() = Room.databaseBuilder(context, GymDatabase::class.java, name).build()
         try {
-            val id = open().use { db ->
-                val repo = GymRepository(db, context)
+            val first = open()
+            val id = try {
+                val repo = GymRepository(first, context)
                 repo.seed()
                 val exercise = checkNotNull(repo.dao.exercise("v1-bench-press"))
-                val id = repo.start("Tập", listOf(Prescription(exercise.id, count = 1)))
-                val set = checkNotNull(repo.dao.detail(id)).movements.single().sets.single()
+                val session = repo.start("Tập", listOf(Prescription(exercise.id, count = 1)))
+                val set = checkNotNull(repo.dao.detail(session)).movements.single().sets.single()
                 repo.changeSet(set.id) { it.copy(load = 55.0, reps = 7) }
-                id
-            }
-            open().use { db ->
-                val active = checkNotNull(db.gymDao().active().first())
+                session
+            } finally { first.close() }
+            val reopened = open()
+            try {
+                val active = checkNotNull(reopened.gymDao().active().first())
                 assertEquals(id, active.session.id)
                 assertEquals(55.0, active.movements.single().sets.single().load!!, 0.001)
                 assertEquals(7, active.movements.single().sets.single().reps)
-            }
+            } finally { reopened.close() }
         } finally { context.deleteDatabase(name) }
     }
 }

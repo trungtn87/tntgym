@@ -1,6 +1,8 @@
 package vn.tnt.gym.feature
 
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,7 +26,7 @@ fun statusLabel(status: Status) = when (status) {
     Status.RESCHEDULED -> "Đã dời"
 }
 fun Schedule.displayStatus(): Status =
-    if (status == Status.PLANNED && day < today().toEpochDay()) Status.MISSED else status
+    if (!restDay && status == Status.PLANNED && day < today().toEpochDay()) Status.MISSED else status
 
 private val weekdays = listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN")
 private fun minute(value: String): Int? = runCatching {
@@ -39,6 +41,7 @@ private fun clock(minute: Int): String = LocalTime.of(minute / 60, minute % 60).
     var epoch by rememberSaveable { mutableLongStateOf(today().toEpochDay()) }
     var form by remember { mutableStateOf<Schedule?>(null) }
     var moving by remember { mutableStateOf(false) }
+    var bulk by rememberSaveable { mutableStateOf(false) }
     val anchor = LocalDate.ofEpochDay(epoch)
     val first = when (view) {
         "Tuần" -> anchor.minusDays((anchor.dayOfWeek.value - 1).toLong())
@@ -56,6 +59,14 @@ private fun clock(minute: Int): String = LocalTime.of(minute / 60, minute % 60).
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { moving = false; form = Schedule(day = epoch, title = "") }) { Text("Lên lịch") }
                 OutlinedButton(onClick = programs) { Text("Giáo án") }
+            }
+            Row {
+                TextButton(onClick = { moving = false; form = Schedule(day = epoch, title = "Ngày nghỉ", restDay = true) }) {
+                    Text("Thêm ngày nghỉ")
+                }
+                TextButton(onClick = { bulk = true }, enabled = visible.any { it.status == Status.PLANNED && !it.restDay }) {
+                    Text("Dời nhiều buổi")
+                }
             }
         }
         item { Options(view, listOf("Tuần", "Tháng", "Danh sách"), { it }) { view = it } }
@@ -88,15 +99,33 @@ private fun clock(minute: Int): String = LocalTime.of(minute / 60, minute % 60).
         if (visible.isEmpty()) item { Hint("Chưa có buổi tập trong khoảng này.") }
         items(visible, key = { it.id }) { entry ->
             Section(entry.title) {
-                Hint(dayLabel(entry.day) + (entry.minute?.let { " · ${clock(it)}" } ?: "") + " · " + statusLabel(entry.displayStatus()))
+                Hint(dayLabel(entry.day) + (entry.minute?.let { " · ${clock(it)}" } ?: "") + if (entry.restDay && entry.status == Status.PLANNED) "" else " · " + statusLabel(entry.displayStatus()))
                 if (entry.items.isNotEmpty()) Hint("${entry.items.size} bài · ${entry.items.sumOf { it.count }} set dự kiến")
                 if (entry.status == Status.PLANNED) {
                     Row {
-                        TextButton(onClick = { vm.run { vm.repository.start(entry.title, entry.items, entry.id); workout() } }) { Text("Tập") }
+                        if (!entry.restDay) TextButton(onClick = { vm.run { vm.repository.start(entry.title, entry.items, entry.id); workout() } }) { Text("Tập") }
                         TextButton(onClick = { moving = true; form = entry }) { Text("Dời lịch") }
-                        TextButton(onClick = { vm.run { vm.repository.skip(entry.id) } }) { Text("Bỏ qua") }
+                        TextButton(onClick = { vm.run { vm.repository.skip(entry.id) } }) { Text(if (entry.restDay) "Hủy ngày nghỉ" else "Bỏ qua") }
                     }
                 } else if (entry.status == Status.IN_PROGRESS) TextButton(onClick = workout) { Text("Tiếp tục") }
+            }
+        }
+    }
+    if (bulk) {
+        var ids by remember { mutableStateOf(setOf<String>()) }
+        var offset by rememberSaveable { mutableStateOf("1") }
+        val shift = offset.trim().toLongOrNull()
+        DialogForm("Dời nhiều buổi", { bulk = false }, confirm = "Dời lịch",
+            enabled = ids.isNotEmpty() && shift != null && shift in -365..365 && shift != 0L, save = {
+                vm.run { vm.notify("Đã dời ${vm.repository.moveMany(ids, checkNotNull(shift))} buổi.") }
+                bulk = false
+            }) {
+            Field("Số ngày dời (âm để dời sớm)", offset, { offset = it }, numeric = true)
+            visible.filter { it.status == Status.PLANNED && !it.restDay }.forEach { entry ->
+                Row {
+                    Checkbox(entry.id in ids, { checked -> ids = if (checked) ids + entry.id else ids - entry.id })
+                    Text("${entry.title} · ${dayLabel(entry.day)}", Modifier.padding(top = 12.dp))
+                }
             }
         }
     }
@@ -144,12 +173,12 @@ private fun clock(minute: Int): String = LocalTime.of(minute / 60, minute % 60).
     var programId by remember { mutableStateOf(entry.programId) }
     val parsedDay = date.day()
     val parsedTime = minute(time)
-    DialogForm(if (moving) "Dời buổi tập" else "Lên lịch tập", close,
+    DialogForm(if (moving) "Dời lịch" else if (entry.restDay) "Thêm ngày nghỉ" else "Lên lịch tập", close,
         enabled = name.isNotBlank() && parsedDay != null && (time.isBlank() || parsedTime != null), save = {
             save(entry.copy(title = name.trim(), day = checkNotNull(parsedDay).toEpochDay(), minute = parsedTime,
                 items = template?.items ?: entry.items, programId = programId))
         }) {
-        if (!moving) {
+        if (!moving && !entry.restDay) {
             val available = programs.filterNot { it.archived }.flatMap { program -> program.templates.map { program to it } }
             Options(template?.name ?: "Buổi tập tự do", listOf<Pair<Program, Template>?>(null) + available,
                 { it?.let { (program, value) -> "${program.name} · ${value.name}" } ?: "Buổi tập tự do" }) {
@@ -160,7 +189,7 @@ private fun clock(minute: Int): String = LocalTime.of(minute / 60, minute % 60).
             Field("Tên buổi", name, { name = it })
         }
         Field("Ngày (YYYY-MM-DD)", date, { date = it })
-        Field("Giờ tùy chọn (HH:mm)", time, { time = it })
+        if (!entry.restDay) Field("Giờ tùy chọn (HH:mm)", time, { time = it })
     }
 }
 
@@ -246,18 +275,31 @@ private fun clock(minute: Int): String = LocalTime.of(minute / 60, minute % 60).
         if (template != null) {
             Options(template.name, templates.indices.toList(), { templates[it].name }) { selected = it }
             Field("Tên buổi", template.name, { updateTemplate(template.copy(name = it)) })
+            fun moveItem(from: Int, to: Int) {
+                if (to !in template.items.indices || from == to) return
+                val list = template.items.toMutableList()
+                list.add(to, list.removeAt(from))
+                updateTemplate(template.copy(items = list))
+            }
             template.items.forEachIndexed { index, item ->
-                TextButton(onClick = { prescriptionIndex = index }) {
+                TextButton(onClick = { prescriptionIndex = index }, modifier = Modifier.pointerInput(template.items, index) {
+                    var drag = 0f
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { drag = 0f },
+                        onDrag = { event, amount -> event.consume(); drag += amount.y },
+                        onDragEnd = {
+                            if (drag < -40.dp.toPx()) moveItem(index, index - 1)
+                            if (drag > 40.dp.toPx()) moveItem(index, index + 1)
+                        }
+                    )
+                }) {
                     Text("${names[item.exerciseId] ?: "Bài tập"} · ${item.count} × ${item.minReps}–${item.maxReps}")
                 }
                 Row {
                     TextButton(onClick = {
-                        val list = template.items.toMutableList()
-                        val previous = list[index - 1]
-                        list[index - 1] = item
-                        list[index] = previous
-                        updateTemplate(template.copy(items = list))
+                        moveItem(index, index - 1)
                     }, enabled = index > 0) { Text("Lên") }
+                    TextButton(onClick = { moveItem(index, index + 1) }, enabled = index < template.items.lastIndex) { Text("Xuống") }
                     TextButton(onClick = { updateTemplate(template.copy(items = template.items.filterIndexed { i, _ -> i != index })) }) { Text("Xóa bài") }
                 }
             }
@@ -286,14 +328,15 @@ private fun clock(minute: Int): String = LocalTime.of(minute / 60, minute % 60).
     var rest by remember { mutableStateOf(value.restSeconds.toString()) }
     var load by remember { mutableStateOf(input(value.load)) }
     var rir by remember { mutableStateOf(input(value.rir)) }
+    var rpe by remember { mutableStateOf(input(value.rpe)) }
     var draft by remember { mutableStateOf(value) }
     var pick by remember { mutableStateOf(false) }
     val c = count.whole(); val a = min.whole(); val b = max.whole(); val t = rest.whole()
     DialogForm("Thông số bài tập", close, enabled = c != null && c in 1..30 && a != null && a > 0 && b != null && b >= a &&
         t != null && t <= 1800 && (load.isBlank() || load.nonnegative() != null) &&
-        (rir.isBlank() || rir.decimal()?.let { it in 0.0..10.0 } == true), save = {
+        listOf(rir, rpe).all { it.isBlank() || it.decimal()?.let { number -> number in 0.0..10.0 } == true }, save = {
         save(draft.copy(count = checkNotNull(c), minReps = checkNotNull(a), maxReps = checkNotNull(b), restSeconds = checkNotNull(t),
-            load = load.nonnegative(), rir = rir.decimal()))
+            load = load.nonnegative(), rir = rir.decimal(), rpe = rpe.decimal()))
     }) {
         Field("Số set", count, { count = it }, numeric = true)
         Field("Rep tối thiểu", min, { min = it }, numeric = true)
@@ -301,6 +344,7 @@ private fun clock(minute: Int): String = LocalTime.of(minute / 60, minute % 60).
         Field("Thời gian nghỉ (giây)", rest, { rest = it }, numeric = true)
         Field("Tạ dự kiến (kg)", load, { load = it }, numeric = true)
         Field("RIR mục tiêu", rir, { rir = it }, numeric = true)
+        Field("RPE mục tiêu", rpe, { rpe = it }, numeric = true)
         Field("Nhóm superset (tùy chọn)", draft.group.orEmpty(), { draft = draft.copy(group = it.ifBlank { null }) })
         Field("Ghi chú", draft.notes, { draft = draft.copy(notes = it) })
         Options(draft.kind.label, SetKind.entries, SetKind::label) { draft = draft.copy(kind = it) }
