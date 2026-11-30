@@ -1,0 +1,89 @@
+package vn.tnt.gym
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import vn.tnt.gym.core.backup.BackupFormat
+import vn.tnt.gym.core.database.GymDatabase
+import vn.tnt.gym.core.database.GymRepository
+import vn.tnt.gym.core.model.*
+import java.time.LocalDate
+
+@RunWith(AndroidJUnit4::class)
+class RoomFlowTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test fun scheduledWorkoutSnapshotsAndRoundTrips() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, GymDatabase::class.java).build()
+        try {
+            val repo = GymRepository(db, context)
+            repo.seed()
+            assertTrue(repo.dao.allExercises().size >= 150)
+            val bench = checkNotNull(repo.dao.exercise("v1-bench-press"))
+            repo.dao.save(bench.copy(favorite = true, notes = "Cá nhân"))
+            repo.seed()
+            assertEquals("Cá nhân", repo.dao.exercise(bench.id)?.notes)
+            val first = LocalDate.now().toEpochDay()
+            val item = Prescription(bench.id, count = 1, load = 50.0)
+            val template = Template(name = "Tập ngực", items = listOf(item))
+            val program = Program(name = "Giáo án", templates = listOf(template), active = true)
+            repo.program(program)
+            val schedule = Schedule(day = first, title = "Tập ngực", items = listOf(item), programId = program.id)
+            repo.dao.save(schedule)
+            listOf(async { repo.move(schedule, first + 1, 600) }, async { repo.move(schedule, first + 1, 600) }).awaitAll()
+            val moved = repo.dao.allSchedule().single { it.previousId == schedule.id }
+            assertEquals(Status.RESCHEDULED, repo.dao.schedule(schedule.id)?.status)
+            val ids = List(5) { async { repo.start("Tập", emptyList(), moved.id) } }.awaitAll()
+            assertEquals(1, ids.distinct().size)
+            repo.program(program.copy(templates = listOf(template.copy(items = listOf(item.copy(load = 100.0))))))
+            val active = checkNotNull(repo.dao.active().first())
+            assertEquals(50.0, active.movements.single().sets.single().load!!, 0.001)
+            val set = active.movements.single().sets.single()
+            repo.changeSet(set.id) { it.copy(reps = 8) }
+            val timer = checkNotNull(repo.completeSet(set.id, autoRest = true)).second
+            assertTrue(repo.remaining(timer) in 1..90000)
+            repo.finish(active.session.id, "Kiểm tra", 7.0, partial = false)
+            assertEquals(Status.COMPLETED, repo.dao.schedule(moved.id)?.status)
+            val snapshot = repo.snapshot()
+            val verified = BackupFormat.read(BackupFormat.write(snapshot, "test")).second
+            repo.deleteSession(active.session.id)
+            var preserved: Archive? = null
+            repo.restore(verified) { preserved = it }
+            assertEquals(0, preserved?.sessions?.size)
+            assertEquals(snapshot, repo.snapshot())
+            val dangling = snapshot.copy(sets = snapshot.sets + set.copy(id = "bad", sessionExerciseId = "missing"))
+            assertTrue(runCatching { repo.restore(dangling) {} }.isFailure)
+            assertEquals(snapshot, repo.snapshot())
+        } finally { db.close() }
+    }
+
+    @Test fun activeSessionSurvivesClosingAndReopeningRoomDatabase() = runBlocking {
+        val name = "tnt-test-${newId()}.db"
+        fun open() = Room.databaseBuilder(context, GymDatabase::class.java, name).build()
+        try {
+            val id = open().use { db ->
+                val repo = GymRepository(db, context)
+                repo.seed()
+                val exercise = checkNotNull(repo.dao.exercise("v1-bench-press"))
+                val id = repo.start("Tập", listOf(Prescription(exercise.id, count = 1)))
+                val set = checkNotNull(repo.dao.detail(id)).movements.single().sets.single()
+                repo.changeSet(set.id) { it.copy(load = 55.0, reps = 7) }
+                id
+            }
+            open().use { db ->
+                val active = checkNotNull(db.gymDao().active().first())
+                assertEquals(id, active.session.id)
+                assertEquals(55.0, active.movements.single().sets.single().load!!, 0.001)
+                assertEquals(7, active.movements.single().sets.single().reps)
+            }
+        } finally { context.deleteDatabase(name) }
+    }
+}
