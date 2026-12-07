@@ -18,23 +18,30 @@ import androidx.navigation.compose.*
 import dagger.hilt.android.AndroidEntryPoint
 import vn.tnt.gym.core.designsystem.GymTheme
 import vn.tnt.gym.feature.*
+import vn.tnt.gym.feature.cycling.RideScreen
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
-    companion object { const val OPEN_WORKOUT = "vn.tnt.gym.open_workout" }
+    companion object {
+        const val OPEN_RIDE = "vn.tnt.gym.open_ride"
+        const val OPEN_WORKOUT = "vn.tnt.gym.open_workout"
+    }
+    private var openRide by mutableIntStateOf(0)
     private var openWorkout by mutableIntStateOf(0)
     private val model: GymViewModel by viewModels()
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent.action == OPEN_RIDE) openRide++
         if (intent.getBooleanExtra(OPEN_WORKOUT, false)) openWorkout++
         enableEdgeToEdge()
         setContent {
             val choices by model.settings.collectAsStateWithLifecycle()
-            GymTheme(choices.theme) { GymNavigation(model, openWorkout) }
+            GymTheme(choices.theme) { GymNavigation(model, openWorkout, openRide) }
         }
     }
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
+        if (intent.action == OPEN_RIDE) openRide++
         if (intent.getBooleanExtra(OPEN_WORKOUT, false)) openWorkout++
     }
 }
@@ -48,7 +55,7 @@ private val tabs = listOf(
     Tab("profile", "Cá nhân", Icons.Default.Person)
 )
 
-@Composable private fun GymNavigation(vm: GymViewModel, openWorkout: Int) {
+@Composable private fun GymNavigation(vm: GymViewModel, openWorkout: Int, openRide: Int) {
     val nav = rememberNavController()
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
     val activeFlow = remember(vm) { vm.repository.dao.active() }
@@ -63,6 +70,7 @@ private val tabs = listOf(
         }
     }
     LaunchedEffect(openWorkout) { if (openWorkout > 0) go("workout") }
+    LaunchedEffect(openRide) { if (openRide > 0) nav.navigate("cycling") { launchSingleTop = true } }
     LaunchedEffect(vm) { vm.messages.collect { snack.showSnackbar(it) } }
 
     Scaffold(
@@ -86,7 +94,8 @@ private val tabs = listOf(
         NavHost(nav, startDestination = "home", modifier = Modifier.padding(padding)) {
             composable("home") { Dashboard(vm, { go("workout") }, { go("calendar") }, { go("progress") }) }
             composable("calendar") { CalendarScreen(vm, { go("workout") }, { nav.navigate("programs") }) }
-            composable("workout") { WorkoutScreen(vm, { nav.navigate("exercises") }, { nav.navigate("programs") }, { nav.navigate("history") }) }
+            composable("workout") { WorkoutScreen(vm, { nav.navigate("exercises") }, { nav.navigate("programs") }, { nav.navigate("history") }, { nav.navigate("cycling") }) }
+            composable("cycling") { RideScreen(vm.repository.dao, nav::popBackStack) }
             composable("progress") { ProgressScreen(vm, { nav.navigate("history") }, { nav.navigate("journal/$it") }, { nav.navigate("reports") }) }
             composable("profile") { ProfileScreen(vm, { nav.navigate("settings") }, { nav.navigate("exercises") }) }
             composable("settings") { SettingsScreen(vm, nav::popBackStack) }

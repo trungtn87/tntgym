@@ -46,6 +46,30 @@ class RoomFlowTest {
         } finally { context.deleteDatabase(name) }
     }
 
+    @Test fun cyclingMigrationPreservesJourneysThroughBackup() = runBlocking {
+        val name = "tnt-cycling-${newId()}.db"
+        try {
+            migrations.createDatabase(name, 2).close()
+            val db = Room.databaseBuilder(context, GymDatabase::class.java, name).build()
+            try {
+                val repository = GymRepository(db, context)
+                val dao = db.gymDao()
+                val ride = Ride(started = 1000)
+                val first = RidePoint(ride.id, 3000, 10.0, 106.0, 5f, true)
+                val next = first.copy(stamp = 13000, lat = 10.001, newSegment = false)
+                dao.insertRides(listOf(ride))
+                dao.recordPoint(first, 0.0, 1000)
+                dao.recordPoint(next, 111.2, 11000)
+                val backup = BackupFormat.read(BackupFormat.write(repository.snapshot(), "test")).second
+                dao.clearRides()
+                assertTrue(dao.route(ride.id).first().isEmpty())
+                repository.restore(backup) {}
+                assertEquals(listOf(first, next), dao.route(ride.id).first())
+                assertEquals(111.2, dao.rides().first().single().metres, 0.01)
+            } finally { db.close() }
+        } finally { context.deleteDatabase(name) }
+    }
+
     @Test fun scheduledWorkoutSnapshotsAndRoundTrips() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(context, GymDatabase::class.java).build()
         try {

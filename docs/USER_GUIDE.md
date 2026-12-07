@@ -7,3 +7,11 @@
 5. Đánh dấu set khi thực hiện xong. Đồng hồ nghỉ có thể tăng, giảm, tạm dừng và bỏ qua. Nút tiếp tục xuất hiện khi chuyển màn.
 6. Kết thúc và lưu buổi. Trong Nhật ký tập luyện, chọn buổi để xem, sửa kết quả hoặc lặp lại. Tiến độ hiển thị số liệu thực, lịch tập theo ngày, số đo, ảnh, dinh dưỡng theo khẩu phần và sơ đồ đau cơ.
 7. Xuất báo cáo theo khoảng ngày và phạm vi cần chia sẻ. Chọn sao lưu trước khi đổi máy, kiểm tra có ảnh và lưu mật khẩu nếu mã hóa.
+
+## Đạp xe ngoài trời
+
+Trong **Tập luyện → Đạp xe ngoài trời**, chọn **Bắt đầu đạp xe** và cấp quyền vị trí chính xác khi dùng ứng dụng. Bật GPS và đợi điện thoại nhận điểm đầu tiên. Bạn có thể khóa màn hình trong khi ghi.
+
+Bản đồ hiển thị đường đã đi. Số km là tổng khoảng cách giữa các điểm GPS hợp lệ liên tiếp. Khi mất tín hiệu quá 30 giây, ứng dụng bắt đầu một đoạn mới. GPS vẫn ghi khi mất mạng. Bản đồ nền OpenStreetMap cần mạng để tải vùng chưa có trong bộ nhớ đệm.
+
+Chọn **Kết thúc chuyến đi** trong ứng dụng hoặc trên thông báo. Chọn một chuyến trong **Lịch sử đạp xe** để xem lại lộ trình, quãng đường và thời lượng. Bản sao lưu TNT Gym bao gồm cả tọa độ các chuyến đi.

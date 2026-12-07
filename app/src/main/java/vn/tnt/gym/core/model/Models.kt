@@ -232,6 +232,18 @@ data class PortablePreferences(
 )
 
 @Serializable
+@Entity(tableName = "rides")
+data class Ride(@PrimaryKey val id: String = newId(), val started: Long,
+    val updated: Long = started, val metres: Double = 0.0)
+
+@Serializable
+@Entity(tableName = "ride_points", primaryKeys = ["rideId", "stamp"],
+    foreignKeys = [ForeignKey(entity = Ride::class, parentColumns = ["id"],
+        childColumns = ["rideId"], onDelete = ForeignKey.CASCADE)])
+data class RidePoint(val rideId: String, val stamp: Long, val lat: Double, val lon: Double,
+    val accuracy: Float, val newSegment: Boolean)
+
+@Serializable
 data class Archive(
     val exercises: List<Exercise>,
     val programs: List<Program>,
@@ -243,11 +255,13 @@ data class Archive(
     val goals: List<Goal>,
     val journal: List<Journal>,
     val photos: List<ProgressPhoto> = emptyList(),
-    val preferences: PortablePreferences? = null
+    val preferences: PortablePreferences? = null,
+    val rides: List<Ride> = emptyList(),
+    val ridePoints: List<RidePoint> = emptyList()
 ) {
     fun counts() = mapOf(
         "exercises" to exercises.size, "programs" to programs.size, "schedule" to schedule.size,
         "sessions" to sessions.size, "movements" to movements.size, "sets" to sets.size,
         "profile" to if (profile == null) 0 else 1, "goals" to goals.size, "journal" to journal.size, "photos" to photos.size
-    )
+    ) + (if (rides.isEmpty() && ridePoints.isEmpty()) emptyMap() else mapOf("rides" to rides.size, "ridePoints" to ridePoints.size))
 }

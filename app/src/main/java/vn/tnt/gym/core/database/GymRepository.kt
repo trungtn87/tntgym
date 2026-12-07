@@ -253,7 +253,8 @@ class GymRepository @Inject constructor(
     suspend fun snapshot(includePhotos: Boolean = true): Archive = db.withTransaction { readArchive(includePhotos) }
 
     private suspend fun readArchive(includePhotos: Boolean) = Archive(dao.allExercises(), dao.allPrograms(), dao.allSchedule(), dao.allSessions(),
-        dao.allMovements(), dao.allSets(), dao.profileNow(), dao.allGoals(), dao.allJournal(), if (includePhotos) dao.allPhotos() else emptyList())
+        dao.allMovements(), dao.allSets(), dao.profileNow(), dao.allGoals(), dao.allJournal(), if (includePhotos) dao.allPhotos() else emptyList(),
+        rides = dao.allRides(), ridePoints = dao.allRidePoints())
 
     suspend fun restore(archive: Archive, safetyCopy: suspend (Archive) -> Unit) = db.withTransaction {
         safetyCopy(readArchive(true))
@@ -265,6 +266,7 @@ class GymRepository @Inject constructor(
         dao.clearGoals()
         dao.clearJournal()
         dao.clearPhotos()
+        dao.clearRides()
         dao.seed(archive.exercises)
         dao.insertPrograms(archive.programs)
         dao.insertSchedule(archive.schedule)
@@ -275,6 +277,8 @@ class GymRepository @Inject constructor(
         dao.insertGoals(archive.goals)
         dao.insertJournal(archive.journal)
         dao.insertPhotos(archive.photos)
+        dao.insertRides(archive.rides)
+        dao.insertRidePoints(archive.ridePoints)
         check(readArchive(true).counts() == archive.counts()) { "Số bản ghi sau khôi phục không khớp." }
     }
 }

@@ -16,7 +16,7 @@ import vn.tnt.gym.core.model.*
 import java.time.Instant
 import java.time.ZoneId
 
-@Composable fun WorkoutScreen(vm: GymViewModel, library: () -> Unit, programs: () -> Unit, history: () -> Unit) {
+@Composable fun WorkoutScreen(vm: GymViewModel, library: () -> Unit, programs: () -> Unit, history: () -> Unit, cycling: () -> Unit) {
     val stream = remember(vm) { vm.repository.dao.active() }
     val active by stream.collectAsStateWithLifecycle(null)
     var start by rememberSaveable { mutableStateOf(false) }
@@ -26,6 +26,7 @@ import java.time.ZoneId
                 Section("Buổi tập mới") {
                     Hint("Bắt đầu tự do hoặc chọn một buổi trong giáo án.")
                     Button(onClick = { start = true }, modifier = Modifier.fillMaxWidth()) { Text("Bắt đầu buổi tập tự do") }
+                    OutlinedButton(onClick = cycling, modifier = Modifier.fillMaxWidth()) { Text("Đạp xe ngoài trời") }
                     OutlinedButton(onClick = programs, modifier = Modifier.fillMaxWidth()) { Text("Chọn giáo án") }
                 }
             }
