@@ -171,6 +171,7 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
 }
 
 @Composable fun ProfileScreen(vm: GymViewModel, settings: () -> Unit, library: () -> Unit) {
+    val context = LocalContext.current
     val profileFlow = remember(vm) { vm.repository.dao.profile() }
     val profile by profileFlow.collectAsStateWithLifecycle(null)
     var editing by remember { mutableStateOf(false) }
@@ -184,6 +185,13 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
                     if (value.initialWeight != null) Hint("Cân nặng ban đầu ${num(value.initialWeight)} kg")
                 }
                 Button(onClick = { editing = true }) { Text("Chỉnh sửa hồ sơ") }
+            }
+        }
+        item {
+            Section("Báo thức") {
+                OutlinedButton(onClick = { context.startActivity(Intent(context, vn.tnt.gym.feature.alarm.MorningActivity::class.java)) }) {
+                    Text("Giờ và nhiệm vụ buổi sáng")
+                }
             }
         }
         item { BodyTrackingSettings(vm) }
