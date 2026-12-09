@@ -2,6 +2,9 @@ package vn.tnt.gym.feature
 
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -78,14 +81,6 @@ private fun clock(minute: Int): String = LocalTime.of(minute / 60, minute % 60).
                 Button(onClick = { moving = false; form = Schedule(day = epoch, title = "") }) { Text("Lên lịch") }
                 OutlinedButton(onClick = programs) { Text("Giáo án") }
             }
-            Row {
-                TextButton(onClick = { moving = false; form = Schedule(day = epoch, title = "Ngày nghỉ", restDay = true) }) {
-                    Text("Thêm ngày nghỉ")
-                }
-                TextButton(onClick = { bulk = true }, enabled = visible.any { it.status == Status.PLANNED && !it.restDay }) {
-                    Text("Dời nhiều buổi")
-                }
-            }
         }
         item { Options(view, listOf("Tuần", "Tháng", "Danh sách"), { it }) { view = it } }
         if (view != "Danh sách") item {
@@ -152,6 +147,16 @@ private fun clock(minute: Int): String = LocalTime.of(minute / 60, minute % 60).
                 } else if (entry.status == Status.IN_PROGRESS) TextButton(onClick = workout) { Text("Tiếp tục") }
             }
         }
+        item {
+            Row {
+                TextButton(onClick = { moving = false; form = Schedule(day = epoch, title = "Ngày nghỉ", restDay = true) }) {
+                    Text("Thêm ngày nghỉ")
+                }
+                TextButton(onClick = { bulk = true }, enabled = visible.any { it.status == Status.PLANNED && !it.restDay }) {
+                    Text("Dời nhiều buổi")
+                }
+            }
+        }
     }
     if (bulk) {
         var ids by remember { mutableStateOf(setOf<String>()) }
@@ -194,9 +199,15 @@ private fun clock(minute: Int): String = LocalTime.of(minute / 60, minute % 60).
                         if (day in 1..first.lengthOfMonth()) {
                             val epoch = first.withDayOfMonth(day).toEpochDay()
                             TextButton(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp),
-                                colors = if (epoch == selected) ButtonDefaults.filledTonalButtonColors()
-                                    else ButtonDefaults.textButtonColors(), onClick = { select(epoch) }) {
-                                Text(day.toString() + if (epoch in occupied) " •" else "")
+                                colors = if (epoch == selected) ButtonDefaults.buttonColors()
+                                    else ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface), onClick = { select(epoch) }) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(day.toString())
+                                    Box(Modifier.size(4.dp).background(
+                                        if (epoch !in occupied) androidx.compose.ui.graphics.Color.Transparent
+                                        else if (epoch == selected) MaterialTheme.colorScheme.onPrimary
+                                        else MaterialTheme.colorScheme.primary, CircleShape))
+                                }
                             }
                         }
                     }
@@ -205,7 +216,7 @@ private fun clock(minute: Int): String = LocalTime.of(minute / 60, minute % 60).
         }
     }
 }
-@Composable private fun HintCell(value: String, modifier: Modifier) { Box(modifier.padding(start = 9.dp)) { Hint(value) } }
+@Composable private fun HintCell(value: String, modifier: Modifier) { Box(modifier, contentAlignment = Alignment.Center) { Hint(value) } }
 
 @Composable private fun ScheduleForm(entry: Schedule, moving: Boolean, vm: GymViewModel, close: () -> Unit, save: (Schedule) -> Unit) {
     val flow = remember(vm) { vm.repository.dao.programs() }

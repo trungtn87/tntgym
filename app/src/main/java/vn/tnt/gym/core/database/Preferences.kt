@@ -14,7 +14,7 @@ private val Context.gymSettings by preferencesDataStore("gym_settings")
 
 enum class ThemeMode(val label: String) { SYSTEM("Hệ thống"), LIGHT("Sáng"), DARK("Tối") }
 data class GymPreferences(
-    val theme: ThemeMode = ThemeMode.SYSTEM,
+    val theme: ThemeMode = ThemeMode.LIGHT,
     val autoRest: Boolean = true,
     val restAlerts: Boolean = false,
     val reminders: Set<String> = emptySet(),
@@ -33,7 +33,7 @@ class PreferencesStore @Inject constructor(@ApplicationContext context: Context)
     private val lockPhotos = booleanPreferencesKey("lock_photos")
     private val trackedMetrics = stringSetPreferencesKey("tracked_metrics")
     val values = store.data.map {
-        GymPreferences(ThemeMode.entries.firstOrNull { mode -> mode.name == it[theme] } ?: ThemeMode.SYSTEM,
+        GymPreferences(ThemeMode.entries.firstOrNull { mode -> mode.name == it[theme] } ?: ThemeMode.LIGHT,
             it[autoRest] ?: true, it[restAlerts] ?: false, it[reminders].orEmpty(), it[backupTree], it[lockPhotos] ?: false,
             it[trackedMetrics] ?: defaultTrackedMetrics)
     }

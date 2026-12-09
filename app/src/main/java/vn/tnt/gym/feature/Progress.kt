@@ -164,7 +164,7 @@ private val body = JournalKind("Chỉ số cơ thể", "Số đo", listOf(
         Hint("Một lần đo · ${num(points.single().second)}")
         return
     }
-    val color = MaterialTheme.colorScheme.primary
+    val color = MaterialTheme.colorScheme.tertiary
     val axis = MaterialTheme.colorScheme.outlineVariant
     val minimum = points.minOf { it.second }
     val maximum = points.maxOf { it.second }
@@ -215,6 +215,16 @@ private val body = JournalKind("Chỉ số cơ thể", "Số đo", listOf(
     var firstId by rememberSaveable { mutableStateOf<String?>(null) }
     var secondId by rememberSaveable { mutableStateOf<String?>(null) }
 
+    edit?.let { entry ->
+        JournalForm(kind, entry, zone, isNew = allEntries.none { it.id == entry.id }, close = { edit = null }) { updated ->
+            vm.run {
+                vm.repository.dao.save(updated)
+            }
+            edit = null
+        }
+        return
+    }
+
     Page(kind.title) {
         item { TextButton(onClick = back) { Text("Quay lại") } }
         item {
@@ -252,14 +262,6 @@ private val body = JournalKind("Chỉ số cơ thể", "Số đo", listOf(
             }
         }
     }
-    edit?.let { entry ->
-        JournalForm(kind, entry, zone, { edit = null }) { updated ->
-            vm.run {
-                vm.repository.dao.save(updated)
-            }
-            edit = null
-        }
-    }
     delete?.let { entry -> Confirm("Xóa mục nhật ký?", "Mục này sẽ bị xóa.", { delete = null }, "Xóa") {
         vm.run { vm.repository.dao.delete(entry) }
         delete = null
@@ -268,7 +270,7 @@ private val body = JournalKind("Chỉ số cơ thể", "Số đo", listOf(
 
 private val dateTime = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm").withResolverStyle(java.time.format.ResolverStyle.STRICT)
 
-@Composable private fun JournalForm(kind: JournalKind, entry: Journal, zone: ZoneId, close: () -> Unit, save: (Journal) -> Unit) {
+@Composable private fun JournalForm(kind: JournalKind, entry: Journal, zone: ZoneId, isNew: Boolean, close: () -> Unit, save: (Journal) -> Unit) {
     var label by remember { mutableStateOf(entry.label) }
     var notes by remember { mutableStateOf(entry.notes) }
     var source by remember { mutableStateOf(entry.source) }
@@ -284,21 +286,32 @@ private val dateTime = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm").withResol
     }.toMap()
     val values = entry.metrics.filterKeys { key -> kind.metrics.none { it.key == key } } + edited
     var details by rememberSaveable { mutableStateOf(false) }
-    DialogForm(kind.entry, close, enabled = valid && parsed != null && (values.isNotEmpty() || notes.isNotBlank()), save = {
-        save(entry.copy(recorded = checkNotNull(parsed).atZone(zone).toInstant().toEpochMilli(), source = source,
-            label = label, notes = notes, metrics = values))
-    }) {
-        kind.metrics.forEach { metric ->
-            Field(metric.label, fields[metric.key].orEmpty(), { fields[metric.key] = it }, numeric = true)
+    androidx.activity.compose.BackHandler(onBack = close)
+    Page(if (isNew) "Thêm số đo" else "Sửa số đo") {
+        item { TextButton(onClick = close) { Text("Quay lại") } }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                kind.metrics.forEach { metric ->
+                    Field(metric.label, fields[metric.key].orEmpty(), { fields[metric.key] = it }, numeric = true)
+                }
+                TextButton(onClick = { details = !details }) {
+                    Text(if (details) "Thu gọn thông tin" else "Ngày giờ và thông tin khác")
+                }
+                if (details) {
+                    Field("Ngày giờ (YYYY-MM-DD HH:mm)", time, { time = it })
+                    Options(source, listOf("Thủ công", "Thiết bị đo", "Ước tính"), { it }) { source = it }
+                    Field("Tên lần đo", label, { label = it })
+                    Field("Ghi chú", notes, { notes = it }, singleLine = false)
+                }
+            }
         }
-        TextButton(onClick = { details = !details }) {
-            Text(if (details) "Thu gọn thông tin" else "Ngày giờ và thông tin khác")
-        }
-        if (details) {
-            Field("Ngày giờ (YYYY-MM-DD HH:mm)", time, { time = it })
-            Options(source, listOf("Thủ công", "Thiết bị đo", "Ước tính"), { it }) { source = it }
-            Field("Tên lần đo", label, { label = it })
-            Field("Ghi chú", notes, { notes = it }, singleLine = false)
+        item {
+            Button(modifier = Modifier.fillMaxWidth(),
+                enabled = valid && parsed != null && (values.isNotEmpty() || notes.isNotBlank()),
+                onClick = {
+                    save(entry.copy(recorded = checkNotNull(parsed).atZone(zone).toInstant().toEpochMilli(),
+                        source = source, label = label, notes = notes, metrics = values))
+                }) { Text("Lưu số đo") }
         }
     }
 }

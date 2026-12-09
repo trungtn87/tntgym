@@ -23,12 +23,12 @@ import java.util.Locale
 private fun km(metres: Double) = String.format(Locale.forLanguageTag("vi-VN"), "%.2f km", metres / 1000)
 
 @Composable
-fun RideScreen(dao: GymDao, back: () -> Unit) {
+fun RideScreen(dao: GymDao, back: () -> Unit, initialRide: String? = null) {
     val context = LocalContext.current
     val active by RideService.active.collectAsStateWithLifecycle()
     val status by RideService.message.collectAsStateWithLifecycle()
     val rides by remember(dao) { dao.rides() }.collectAsStateWithLifecycle(emptyList())
-    var selection by rememberSaveable { mutableStateOf<String?>(null) }
+    var selection by rememberSaveable { mutableStateOf(initialRide) }
     val current = rides.find { it.id == active }
     val service = remember(context) { Intent(context, RideService::class.java) }
     val fine = Manifest.permission.ACCESS_FINE_LOCATION

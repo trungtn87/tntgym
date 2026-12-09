@@ -1,5 +1,7 @@
 package vn.tnt.gym.feature
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -27,9 +29,12 @@ import java.time.ZoneId
 
 fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone).toInstant().toEpochMilli()
 
-@Composable fun Dashboard(vm: GymViewModel, workout: () -> Unit, calendar: () -> Unit, progress: () -> Unit) {
+@Composable fun Dashboard(vm: GymViewModel, workout: () -> Unit, calendar: () -> Unit, progress: () -> Unit, cycling: (String) -> Unit) {
     val start = today().minusDays((today().dayOfWeek.value - 1).toLong())
     val dao = vm.repository.dao
+    val day = today()
+    val ridesFlow = remember(dao, day) { dao.calendarRides(day.millis(), day.plusDays(1).millis()) }
+    val rides by ridesFlow.collectAsStateWithLifecycle(emptyList())
     val weekFlow = remember(dao, start) { dao.range(start.millis(), start.plusWeeks(1).millis()) }
     val lastFlow = remember(dao) { dao.history(1, 0) }
     val scheduleFlow = remember(dao) { dao.schedule() }
@@ -52,7 +57,22 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
     val records = remember(recent) { Analytics.records(recent).take(3) }
 
     Page("Tổng quan") {
-        item { Hint(dayLabel(today().toEpochDay())) }
+        item { Text("TNT Gym", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium) }
+        rides.lastOrNull()?.let { ride ->
+            item(key = "ride-${ride.id}") {
+                val points by remember(dao, ride.id) { dao.route(ride.id) }.collectAsStateWithLifecycle(emptyList())
+                Section("Đạp xe ngoài trời") {
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Hint("Hôm nay · ${timeLabel(ride.started).substringAfter(" · ")}")
+                            Text("${num(ride.metres / 1000)} km", style = MaterialTheme.typography.headlineLarge)
+                        }
+                        RouteThumbnail(points)
+                    }
+                    TextButton(onClick = { cycling(ride.id) }) { Text("Xem chuyến đạp") }
+                }
+            }
+        }
         if (current.isEmpty()) item {
             Section("Hôm nay") {
                 Hint("Chưa có buổi tập chờ thực hiện.")
@@ -126,6 +146,27 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
                 records.forEach { Hint("${it.exercise} · ${it.label} ${num(it.value)}") }
             }
         }
+    }
+}
+
+@Composable private fun RouteThumbnail(points: List<RidePoint>) {
+    if (points.isEmpty()) return
+    val color = MaterialTheme.colorScheme.tertiary
+    val positions = remember(points) {
+        val longitudeScale = kotlin.math.cos(Math.toRadians(points.first().lat))
+        val west = points.minOf { it.lon }
+        val north = points.maxOf { it.lat }
+        points.map { Offset(((it.lon - west) * longitudeScale).toFloat(), (north - it.lat).toFloat()) }
+    }
+    Canvas(Modifier.size(100.dp, 68.dp).padding(5.dp)) {
+        val w = positions.maxOf { it.x }
+        val h = positions.maxOf { it.y }
+        val scale = minOf(size.width / w.coerceAtLeast(1e-8f), size.height / h.coerceAtLeast(1e-8f))
+        val origin = Offset((size.width - w * scale) / 2, (size.height - h * scale) / 2)
+        for (i in 1 until positions.size) {
+            if (!points[i].newSegment) drawLine(color, origin + positions[i - 1] * scale, origin + positions[i] * scale, 2.dp.toPx())
+        }
+        drawCircle(color, 3.dp.toPx(), origin + positions.last() * scale)
     }
 }
 

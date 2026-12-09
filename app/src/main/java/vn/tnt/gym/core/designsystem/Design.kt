@@ -1,6 +1,6 @@
 package vn.tnt.gym.core.designsystem
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,14 +21,23 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val dark = darkColorScheme(
-    primary = Color(0xFFC8F46B), onPrimary = Color(0xFF192800), secondary = Color(0xFFBBCBA8),
-    background = Color(0xFF111410), surface = Color(0xFF171C15), surfaceContainer = Color(0xFF20271D),
-    onSurface = Color(0xFFE6EBDF), onSurfaceVariant = Color(0xFFBBC6B4)
+    primary = Color(0xFFA5C5FF), onPrimary = Color(0xFF062852),
+    primaryContainer = Color(0xFF183C6B), onPrimaryContainer = Color(0xFFDAE8FF),
+    secondary = Color(0xFFAAC8ED), tertiary = Color(0xFF35DBF0),
+    secondaryContainer = Color(0xFF21344B), onSecondaryContainer = Color(0xFFE1EEFF),
+    background = Color(0xFF0B111C), surface = Color(0xFF101925), surfaceContainer = Color(0xFF15202F),
+    surfaceContainerHigh = Color(0xFF1B293B), onSurface = Color(0xFFEAF1FF),
+    onSurfaceVariant = Color(0xFFB7C5D9), outlineVariant = Color(0xFF33435B)
 )
 private val light = lightColorScheme(
-    primary = Color(0xFF406300), onPrimary = Color.White, primaryContainer = Color(0xFFD9F7A9),
-    background = Color(0xFFF8FAF3), surface = Color(0xFFF8FAF3), surfaceContainer = Color(0xFFEAF0E4),
-    onSurface = Color(0xFF171C14), onSurfaceVariant = Color(0xFF414A39)
+    primary = Color(0xFF084CD8), onPrimary = Color.White,
+    primaryContainer = Color(0xFFE6EFFF), onPrimaryContainer = Color(0xFF123570),
+    secondary = Color(0xFF405D82), tertiary = Color(0xFF009BB5),
+    secondaryContainer = Color(0xFFEAF2FF), onSecondaryContainer = Color(0xFF13365B),
+    background = Color.White, surface = Color.White, surfaceContainer = Color(0xFFF5F8FE),
+    surfaceContainerLow = Color(0xFFF8FAFE), surfaceContainerHigh = Color(0xFFF1F6FF),
+    surfaceContainerHighest = Color(0xFFE7EDF6), onSurface = Color(0xFF101B31),
+    onSurfaceVariant = Color(0xFF485972), outline = Color(0xFF7D8DA6), outlineVariant = Color(0xFFD4DFEF)
 )
 
 @Composable fun GymTheme(mode: ThemeMode, content: @Composable () -> Unit) {
@@ -52,7 +61,8 @@ private val light = lightColorScheme(
 }
 
 @Composable fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             content()
