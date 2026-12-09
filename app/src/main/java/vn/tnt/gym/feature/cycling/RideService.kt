@@ -74,6 +74,7 @@ class RideService : Service(), LocationListener {
                     dao.recordPoint(point, distance, ride.started + point.stamp - startTick)
                 }
                 dao.updateRide(ride.id, tracker.metres, ride.started + SystemClock.elapsedRealtime() - startTick)
+                message.value = "Đã lưu chuyến đi vào lịch sử."
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

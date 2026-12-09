@@ -4,6 +4,7 @@ import android.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -37,7 +38,7 @@ internal fun RideMap(points: List<RidePoint>, live: Boolean) {
         }
     }
     DisposableEffect(map) { map.onResume(); onDispose { map.onPause(); map.onDetach() } }
-    AndroidView(factory = { map }, modifier = Modifier.fillMaxWidth().height(280.dp))
+    AndroidView(factory = { map }, modifier = Modifier.fillMaxWidth().height(280.dp).clipToBounds())
     LaunchedEffect(map, points, live) {
         map.overlays.clear()
         val route = ArrayList<GeoPoint>()

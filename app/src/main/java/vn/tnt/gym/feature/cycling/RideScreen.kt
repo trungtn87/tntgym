@@ -29,8 +29,7 @@ fun RideScreen(dao: GymDao, back: () -> Unit) {
     val status by RideService.message.collectAsStateWithLifecycle()
     val rides by remember(dao) { dao.rides() }.collectAsStateWithLifecycle(emptyList())
     var selection by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(active) { active?.let { selection = it } }
-    val current = rides.find { it.id == (active ?: selection) } ?: rides.firstOrNull()
+    val current = rides.find { it.id == active }
     val service = remember(context) { Intent(context, RideService::class.java) }
     val fine = Manifest.permission.ACCESS_FINE_LOCATION
     fun start() {
@@ -76,16 +75,35 @@ fun RideScreen(dao: GymDao, back: () -> Unit) {
                     Text(timeLabel(ride.started))
                     Text(km(ride.metres) + " · " + duration((if (active == ride.id) now else ride.updated) - ride.started),
                         style = MaterialTheme.typography.headlineSmall)
-                    if (points.isNotEmpty()) RideMap(points, active == ride.id)
+                    if (points.isNotEmpty()) RideMap(points, live = true)
                     else Hint("Chưa có điểm GPS trên bản đồ.")
                 }
             }
         }
-        if (active == null && rides.isNotEmpty()) {
+        if (active == null) {
             item { Text("Lịch sử đạp xe", style = MaterialTheme.typography.titleLarge) }
+            if (rides.isEmpty()) {
+                item { Hint("Chưa có chuyến đi nào. Chuyến đạp sẽ được lưu khi bạn bấm kết thúc.") }
+            }
             items(rides, key = { "history-" + it.id }) { ride ->
-                OutlinedButton(onClick = { selection = ride.id }, modifier = Modifier.fillMaxWidth()) {
-                    Text(timeLabel(ride.started) + " · " + km(ride.metres))
+                val expanded = selection == ride.id
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { selection = if (expanded) null else ride.id },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column {
+                            Text(timeLabel(ride.started))
+                            Text(km(ride.metres) + " · " + duration(ride.updated - ride.started))
+                            Text(if (expanded) "Thu gọn" else "Xem lộ trình")
+                        }
+                    }
+                    if (expanded) {
+                        val points by remember(dao, ride.id) { dao.route(ride.id) }
+                            .collectAsStateWithLifecycle(emptyList())
+                        if (points.isEmpty()) Hint("Chuyến này chưa có điểm GPS.")
+                        else RideMap(points, live = false)
+                    }
                 }
             }
         }
