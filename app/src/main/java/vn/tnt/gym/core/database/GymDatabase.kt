@@ -112,6 +112,10 @@ interface GymDao {
     @Query("SELECT * FROM progress_photos") suspend fun allPhotos(): List<ProgressPhoto>
     @Insert suspend fun insertPhotos(values: List<ProgressPhoto>)
 
+    @Query("SELECT * FROM rides WHERE started >= :start AND started < :end ORDER BY started")
+    fun calendarRides(start: Long, end: Long): Flow<List<Ride>>
+    @Query("SELECT * FROM workout_sessions WHERE started >= :start AND started < :end ORDER BY started")
+    fun calendarSessions(start: Long, end: Long): Flow<List<Session>>
     @Query("SELECT * FROM rides ORDER BY started DESC") fun rides(): Flow<List<Ride>>
     @Query("SELECT * FROM ride_points WHERE rideId = :id ORDER BY stamp") fun route(id: String): Flow<List<RidePoint>>
     @Query("SELECT * FROM rides") suspend fun allRides(): List<Ride>

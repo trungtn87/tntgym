@@ -35,8 +35,12 @@ class GymRepository @Inject constructor(
         dao.save(value)
     }
 
-    suspend fun generateSchedule(program: Program, days: Set<Int>, minute: Int?) = db.withTransaction {
+    suspend fun generateSchedule(program: Program, days: Set<Int>, minute: Int?, activate: Boolean = false) = db.withTransaction {
         require(program.templates.isNotEmpty() && days.isNotEmpty() && program.weeks in 1..52)
+        if (activate) {
+            dao.deactivatePrograms()
+            dao.save(program.copy(active = true))
+        }
         val start = LocalDate.ofEpochDay(program.startDay ?: LocalDate.now().toEpochDay())
         val existing = dao.allSchedule().filter {
             it.programId == program.id || (it.restDay && it.status == Status.PLANNED)
