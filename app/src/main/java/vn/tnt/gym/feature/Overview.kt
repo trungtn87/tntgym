@@ -110,7 +110,7 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
             }
         }
         item {
-            Section("Nhóm cơ và phục hồi") {
+            Section("Nhóm cơ đã tập") {
                 if (recent.isEmpty()) Hint("Chưa có buổi tập để theo dõi nhóm cơ.")
                 val muscles = recent.flatMap { detail ->
                     Analytics.performed(detail).filter { it.second.kind != SetKind.WARMUP }.map { it.first.muscle to detail.session.started }

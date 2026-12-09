@@ -5,7 +5,7 @@
 3. Chọn Lịch tập → Lên lịch để chọn một ngày hoặc dùng Lịch theo chu kỳ trong giáo án.
 4. Nhấn Tập ở một mục lịch hoặc bắt đầu buổi tự do từ Tập luyện. Thêm và đổi bài bằng thư viện. Nhập tạ và rep hoặc thời gian, quãng đường theo loại bài.
 5. Đánh dấu set khi thực hiện xong. Đồng hồ nghỉ có thể tăng, giảm, tạm dừng và bỏ qua. Nút tiếp tục xuất hiện khi chuyển màn.
-6. Kết thúc và lưu buổi. Trong Nhật ký tập luyện, chọn buổi để xem, sửa kết quả hoặc lặp lại. Tiến độ hiển thị số liệu thực, lịch tập theo ngày, số đo, ảnh, dinh dưỡng theo khẩu phần và sơ đồ đau cơ.
+6. Kết thúc và lưu buổi. Trong Nhật ký tập luyện, chọn buổi để xem, sửa kết quả hoặc lặp lại. Trong Tiến độ, chọn khoảng thời gian để xem kết quả tập luyện và xu hướng số đo. Mở Nhật ký hình thể trong phần Chỉ số cơ thể để xem ảnh.
 7. Xuất báo cáo theo khoảng ngày và phạm vi cần chia sẻ. Chọn sao lưu trước khi đổi máy, kiểm tra có ảnh và lưu mật khẩu nếu mã hóa.
 
 ## Đạp xe ngoài trời

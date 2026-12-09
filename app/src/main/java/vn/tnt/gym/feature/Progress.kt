@@ -15,9 +15,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import vn.tnt.gym.core.analytics.Analytics
 import vn.tnt.gym.core.designsystem.*
 import vn.tnt.gym.core.model.Journal
-import vn.tnt.gym.core.model.newId
 import java.time.Instant
-import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -33,20 +31,6 @@ private val body = JournalKind("Chỉ số cơ thể", "Số đo", listOf(
         Metric("circumference$i", "$name (cm)", 500.0, 0.1)
     }.toTypedArray()
 ))
-private val nutrition = JournalKind("Dinh dưỡng", "Bữa ăn hoặc tổng ngày", listOf(
-    Metric("kcal", "Năng lượng (kcal)"), Metric("protein", "Protein (g)"), Metric("carbs", "Carbohydrate (g)"),
-    Metric("fat", "Chất béo (g)"), Metric("fiber", "Chất xơ (g)"), Metric("water", "Nước (ml)", 30000.0)
-))
-private val recovery = JournalKind("Phục hồi", "Nhật ký phục hồi", listOf(
-    Metric("sleep", "Giờ ngủ", 24.0), Metric("sleepQuality", "Chất lượng ngủ (0–10)", 10.0),
-    Metric("energy", "Năng lượng (0–10)", 10.0), Metric("stress", "Căng thẳng (0–10)", 10.0),
-    Metric("fatigue", "Mệt mỏi (0–10)", 10.0), Metric("recovery", "Cảm nhận phục hồi (0–10)", 10.0),
-    Metric("restingHR", "Nhịp tim nghỉ (bpm)", 300.0, 1.0), Metric("hrv", "HRV (ms)", 500.0),
-    *listOf("Ngực", "Lưng", "Vai", "Tay", "Chân", "Mông", "Bụng").mapIndexed { i, name ->
-        Metric("sore$i", "Đau cơ $name (0–10)", 10.0)
-    }.toTypedArray()
-))
-
 @Composable fun ProgressScreen(vm: GymViewModel, history: () -> Unit, journal: (String) -> Unit, reports: () -> Unit) {
     val periodOptions = listOf("7 ngày", "30 ngày", "90 ngày", "6 tháng", "1 năm", "Tất cả", "Tùy chọn")
     var customStart by rememberSaveable { mutableStateOf(today().minusDays(29).toString()) }
@@ -80,7 +64,13 @@ private val recovery = JournalKind("Phục hồi", "Nhật ký phục hồi", li
         }.sortedBy { it.first }
     }
     Page("Tiến độ") {
-        item { Options(period, periodOptions, { it }) { period = it } }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text("Khoảng thời gian", style = MaterialTheme.typography.titleMedium)
+                Options(period, periodOptions, { it }) { period = it }
+            }
+        }
         if (period == "Tùy chọn") item {
             Field("Từ ngày (YYYY-MM-DD)", customStart, { customStart = it })
             Field("Đến ngày (YYYY-MM-DD)", customEnd, { customEnd = it })
@@ -94,6 +84,7 @@ private val recovery = JournalKind("Phục hồi", "Nhật ký phục hồi", li
                     Hint("${totals.reps} rep · ${num(totals.volume)} kg·rep · ${duration(totals.millis)}")
                 }
                 TextButton(onClick = history) { Text("Nhật ký tập luyện") }
+                TextButton(onClick = { journal("training") }) { Text("Gợi ý tập luyện") }
                 TextButton(onClick = reports) { Text("Báo cáo và xuất dữ liệu") }
             }
         }
@@ -114,15 +105,8 @@ private val recovery = JournalKind("Phục hồi", "Nhật ký phục hồi", li
                 }
                 if (points.size > 1) Hint("Thay đổi trong khoảng đã chọn · ${num(points.last().second - points.first().second)}")
                 TextButton(onClick = { journal("body") }) { Text("Xem và nhập số đo") }
-            }
-        }
-        item {
-            Section("Theo dõi hằng ngày") {
-                TextButton(onClick = { journal("nutrition") }) { Text("Dinh dưỡng") }
-                TextButton(onClick = { journal("recovery") }) { Text("Phục hồi") }
                 TextButton(onClick = { journal("photos") }) { Text("Nhật ký hình thể") }
                 TextButton(onClick = { journal("health") }) { Text("Health Connect") }
-                TextButton(onClick = { journal("training") }) { Text("Gợi ý tập luyện") }
             }
         }
         if (totals.muscles.isNotEmpty()) item {
@@ -182,31 +166,17 @@ private val recovery = JournalKind("Phục hồi", "Nhật ký phục hồi", li
         "photos" -> { PhotosScreen(vm, back); return }
         "health" -> { HealthScreen(vm, back); return }
         "training" -> { TrainingScreen(vm, back); return }
+        "body" -> Unit
+        else -> { LaunchedEffect(type) { back() }; return }
     }
-    val kind = when (type) { "body" -> body; "nutrition" -> nutrition; else -> recovery }
+    val kind = body
     val flow = remember(vm, type) { vm.repository.dao.journal(type, 1000) }
-    val foodFlow = remember(vm) { vm.repository.dao.journal("food", 200) }
-    val targetsFlow = remember(vm) { vm.repository.dao.journal("nutrition_target", 1) }
     val profileFlow = remember(vm) { vm.repository.dao.profile() }
-    val bodyFlow = remember(vm) { vm.repository.dao.journal("body", 1000) }
     val values by flow.collectAsStateWithLifecycle(emptyList())
-    val foods by foodFlow.collectAsStateWithLifecycle(emptyList())
-    val targets by targetsFlow.collectAsStateWithLifecycle(emptyList())
     val profile by profileFlow.collectAsStateWithLifecycle(null)
-    val bodyValues by bodyFlow.collectAsStateWithLifecycle(emptyList())
-    val currentWeight = bodyValues.firstNotNullOfOrNull { it.metrics["weight"] }
-    val currentHeight = bodyValues.firstNotNullOfOrNull { it.metrics["height"] } ?: profile?.height
+    val currentWeight = values.firstNotNullOfOrNull { it.metrics["weight"] }
+    val currentHeight = values.firstNotNullOfOrNull { it.metrics["height"] } ?: profile?.height
     val zone = ZoneId.systemDefault()
-    val dayStart = today().millis()
-    val tomorrow = today().plusDays(1).millis()
-    val todayValues = values.filter { it.recorded in dayStart until tomorrow }
-    val todayTotals = todayValues.flatMap { it.metrics.entries }.groupBy({ it.key }, { it.value }).mapValues { it.value.sum() }
-    val target = targets.firstOrNull()
-    var nutritionPeriod by rememberSaveable { mutableLongStateOf(7) }
-    var nutritionMetric by rememberSaveable { mutableStateOf("kcal") }
-    var activityFactor by rememberSaveable { mutableStateOf<Double?>(null) }
-    var backView by rememberSaveable { mutableStateOf(false) }
-    var portionFood by remember { mutableStateOf<Journal?>(null) }
     var edit by remember { mutableStateOf<Journal?>(null) }
     var delete by remember { mutableStateOf<Journal?>(null) }
     var compare by rememberSaveable { mutableStateOf(false) }
@@ -215,7 +185,7 @@ private val recovery = JournalKind("Phục hồi", "Nhật ký phục hồi", li
 
     Page(kind.title) {
         item { TextButton(onClick = back) { Text("Quay lại") } }
-        if (type == "body") item {
+        item {
             Section("Theo dõi") {
                 Analytics.bmi(currentWeight, currentHeight)?.let { Hint("BMI · ${num(it)}") }
                 if (currentWeight != null) Hint("Cân nặng mới nhất · ${num(currentWeight)} kg")
@@ -223,7 +193,7 @@ private val recovery = JournalKind("Phục hồi", "Nhật ký phục hồi", li
                 if (values.size > 1) TextButton(onClick = { compare = !compare }) { Text("So sánh hai lần đo") }
             }
         }
-        if (compare && type == "body") item {
+        if (compare) item {
             Section("So sánh") {
                 val first = values.find { it.id == firstId }
                 val second = values.find { it.id == secondId }
@@ -236,62 +206,6 @@ private val recovery = JournalKind("Phục hồi", "Nhật ký phục hồi", li
                 }
             }
         }
-        if (type == "nutrition") item {
-            Section("Hôm nay") {
-                if (todayTotals.isEmpty()) Hint("Chưa có dữ liệu hôm nay.")
-                kind.metrics.forEach { metric ->
-                    val total = todayTotals[metric.key]
-                    val goal = target?.metrics?.get(metric.key)
-                    if (total != null || goal != null) Hint("${metric.label} · ${num(total)}" + (goal?.let { " / ${num(it)}" } ?: ""))
-                }
-                currentWeight?.takeIf { it > 0 }?.let { kg -> todayTotals["protein"]?.let { Hint("Protein · ${num(it / kg)} g/kg") } }
-                TextButton(onClick = { edit = target ?: Journal(type = "nutrition_target", recorded = System.currentTimeMillis(), label = "Mục tiêu hằng ngày") }) {
-                    Text("Mục tiêu hằng ngày")
-                }
-                TextButton(onClick = { edit = Journal(type = "food", recorded = System.currentTimeMillis(), label = "") }) { Text("Lưu thực phẩm hoặc món") }
-                if (foods.isNotEmpty()) Options("Dùng thực phẩm hoặc món đã lưu", foods, { it.label }) { food ->
-                    portionFood = food
-                }
-            }
-        }
-        if (type == "nutrition") item {
-            Section("Xu hướng dinh dưỡng") {
-                val metric = kind.metrics.first { it.key == nutritionMetric }
-                Options("$nutritionPeriod ngày", listOf(7L, 30L), { "$it ngày" }) { nutritionPeriod = it }
-                Options(metric.label, kind.metrics, { it.label }) { nutritionMetric = it.key }
-                val limit = today().minusDays(nutritionPeriod - 1)
-                val points = values.mapNotNull { row -> row.metrics[nutritionMetric]?.let {
-                    Instant.ofEpochMilli(row.recorded).atZone(zone).toLocalDate() to it
-                } }.filter { (date, _) -> date in limit..today() }.groupBy({ it.first }, { it.second })
-                    .map { (date, amounts) -> date.millis(zone) to amounts.sum() }.sortedBy { it.first }
-                TrendChart(points, metric.label)
-                if (points.isNotEmpty()) Hint("Trung bình ngày có ghi nhận · ${num(points.map { it.second }.average())}")
-                val birth = profile?.birth?.day()
-                val gender = searchKey(profile?.gender.orEmpty().trim())
-                val age = birth?.let { java.time.Period.between(it, today()).years }
-                val bmr = if (age != null && currentWeight != null && currentHeight != null && gender in setOf("nam", "nu")) {
-                    Analytics.bmr(currentWeight, currentHeight, age, male = gender == "nam")
-                } else null
-                if (bmr != null) {
-                    Hint("BMR tham khảo theo Mifflin–St Jeor · ${num(bmr)} kcal/ngày")
-                    val options = listOf(1.2 to "Ít vận động", 1.375 to "Vận động nhẹ", 1.55 to "Vận động vừa", 1.725 to "Vận động nhiều")
-                    Options(options.firstOrNull { it.first == activityFactor }?.second ?: "Chọn mức vận động để tính TDEE", options, { it.second }) {
-                        activityFactor = it.first
-                    }
-                    activityFactor?.let { Hint("TDEE tham khảo · ${num(bmr * it)} kcal/ngày") }
-                }
-            }
-        }
-        if (type == "recovery") item {
-            Section("Đau cơ tự ghi nhận") {
-                Hint("Dữ liệu tự ghi nhận. Thời gian kể từ buổi tập chỉ dùng để tham khảo.")
-                val latest = values.firstOrNull { row -> row.metrics.keys.any { it.startsWith("sore") } }
-                latest?.let { Hint("Lần gần nhất · ${timeLabel(it.recorded)}") }
-                Options(if (backView) "Mặt sau" else "Mặt trước", listOf(false, true),
-                    { if (it) "Mặt sau" else "Mặt trước" }) { backView = it }
-                SorenessMap(backView, latest?.metrics.orEmpty())
-            }
-        }
         item { Button(onClick = { edit = Journal(type = type, recorded = System.currentTimeMillis()) }) { Text("Thêm ${kind.entry.lowercase(vietnamese)}") } }
         if (values.isEmpty()) item { Hint("Chưa có dữ liệu.") }
         items(values, key = { it.id }) { entry ->
@@ -302,35 +216,13 @@ private val recovery = JournalKind("Phục hồi", "Nhật ký phục hồi", li
                 Row {
                     TextButton(onClick = { edit = entry }) { Text("Sửa") }
                     TextButton(onClick = { delete = entry }) { Text("Xóa") }
-                    if (type == "nutrition") TextButton(onClick = { edit = entry.copy(id = newId(), recorded = System.currentTimeMillis()) }) { Text("Sao chép") }
                 }
             }
-        }
-    }
-    portionFood?.let { food ->
-        var portion by rememberSaveable { mutableStateOf("1") }
-        val amount = portion.decimal()
-        DialogForm(food.label, { portionFood = null }, confirm = "Dùng khẩu phần",
-            enabled = amount != null && amount > 0 && amount <= 100, save = {
-                val multiplier = checkNotNull(amount)
-                edit = food.copy(id = newId(), type = "nutrition", recorded = System.currentTimeMillis(),
-                    metrics = food.metrics.mapValues { (_, value) -> value * multiplier })
-                portionFood = null
-            }) {
-            Hint("Chỉ số của món lưu cho một khẩu phần.")
-            Field("Số khẩu phần", portion, { portion = it }, numeric = true)
         }
     }
     edit?.let { entry ->
         JournalForm(kind, entry, zone, { edit = null }) { updated ->
             vm.run {
-                if (updated.type == "nutrition") {
-                    val start = Instant.ofEpochMilli(updated.recorded).atZone(zone).toLocalDate()
-                    val other = values.filter { it.id != updated.id && it.recorded in start.millis(zone) until start.plusDays(1).millis(zone) }
-                    check(other.none { it.source == "Tổng ngày" } && (updated.source != "Tổng ngày" || other.isEmpty())) {
-                        "Ngày này đã có mục nhập. Chỉ dùng tổng ngày hoặc các bữa riêng cho cùng một ngày."
-                    }
-                }
                 vm.repository.dao.save(updated)
             }
             edit = null
@@ -356,16 +248,13 @@ private val dateTime = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm").withResol
         raw.isBlank() || raw.decimal()?.let { it in metric.min..metric.max } == true
     }
     val values = fields.mapNotNull { (key, value) -> value.decimal()?.let { key to it } }.toMap()
-    DialogForm(kind.entry, close, enabled = valid && parsed != null && (values.isNotEmpty() || notes.isNotBlank())
-        && (entry.type != "food" || label.isNotBlank()), save = {
+    DialogForm(kind.entry, close, enabled = valid && parsed != null && (values.isNotEmpty() || notes.isNotBlank()), save = {
         save(entry.copy(recorded = checkNotNull(parsed).atZone(zone).toInstant().toEpochMilli(), source = source,
             label = label, notes = notes, metrics = values))
     }) {
         Field("Tên", label, { label = it })
-        if (entry.type == "food") Hint("Nhập chỉ số cho một khẩu phần.")
         Field("Ngày giờ (YYYY-MM-DD HH:mm)", time, { time = it })
-        if (entry.type == "nutrition") Options(source, listOf("Thủ công", "Tổng ngày"), { it }) { source = it }
-        else if (entry.type == "body") Options(source, listOf("Thủ công", "Thiết bị đo", "Ước tính"), { it }) { source = it }
+        Options(source, listOf("Thủ công", "Thiết bị đo", "Ước tính"), { it }) { source = it }
         kind.metrics.forEach { metric -> Field(metric.label, fields[metric.key].orEmpty(), { fields[metric.key] = it }, numeric = true) }
         Field("Ghi chú", notes, { notes = it }, singleLine = false)
     }
