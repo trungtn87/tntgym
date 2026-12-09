@@ -101,6 +101,14 @@ object BackupFormat {
             (if (active) it.activeSlot == 1 && it.ended == null else it.activeSlot == null && it.ended != null) &&
                 (it.scheduleId == null || schedules[it.scheduleId]?.status == it.status)
         })
+        val rides = data.rides.associateBy { it.id }
+        require(rides.size == data.rides.size && data.rides.all {
+            it.metres.isFinite() && it.metres >= 0 && it.updated >= it.started
+        })
+        require(data.ridePoints.all {
+            it.rideId in rides && it.lat in -90.0..90.0 && it.lon in -180.0..180.0 &&
+                it.stamp >= 0 && it.accuracy.isFinite() && it.accuracy > 0
+        })
         require(data.photos.all { photo ->
             photo.jpegBase64.length <= 500_000 && runCatching {
                 val image = java.util.Base64.getDecoder().decode(photo.jpegBase64)

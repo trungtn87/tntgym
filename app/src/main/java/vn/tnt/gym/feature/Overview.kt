@@ -1,5 +1,7 @@
 package vn.tnt.gym.feature
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -27,9 +29,12 @@ import java.time.ZoneId
 
 fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone).toInstant().toEpochMilli()
 
-@Composable fun Dashboard(vm: GymViewModel, workout: () -> Unit, calendar: () -> Unit, progress: () -> Unit) {
+@Composable fun Dashboard(vm: GymViewModel, workout: () -> Unit, calendar: () -> Unit, progress: () -> Unit, cycling: (String) -> Unit) {
     val start = today().minusDays((today().dayOfWeek.value - 1).toLong())
     val dao = vm.repository.dao
+    val day = today()
+    val ridesFlow = remember(dao, day) { dao.calendarRides(day.millis(), day.plusDays(1).millis()) }
+    val rides by ridesFlow.collectAsStateWithLifecycle(emptyList())
     val weekFlow = remember(dao, start) { dao.range(start.millis(), start.plusWeeks(1).millis()) }
     val lastFlow = remember(dao) { dao.history(1, 0) }
     val scheduleFlow = remember(dao) { dao.schedule() }
@@ -46,12 +51,28 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
     val plans = schedule.count { it.day in start.toEpochDay()..start.plusDays(6).toEpochDay() && it.status != Status.RESCHEDULED && !it.restDay }
     val totals = remember(week) { Analytics.summarize(week) }
     val names = remember(exercises) { exercises.associateBy { it.id } }
+    val settings by vm.settings.collectAsStateWithLifecycle()
     val weights = body.filter { it.metrics.containsKey("weight") }
     val latest = weights.firstOrNull()
     val records = remember(recent) { Analytics.records(recent).take(3) }
 
     Page("Tổng quan") {
-        item { Hint(dayLabel(today().toEpochDay())) }
+        item { Text("TNT Gym", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium) }
+        rides.lastOrNull()?.let { ride ->
+            item(key = "ride-${ride.id}") {
+                val points by remember(dao, ride.id) { dao.route(ride.id) }.collectAsStateWithLifecycle(emptyList())
+                Section("Đạp xe ngoài trời") {
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Hint("Hôm nay · ${timeLabel(ride.started).substringAfter(" · ")}")
+                            Text("${num(ride.metres / 1000)} km", style = MaterialTheme.typography.headlineLarge)
+                        }
+                        RouteThumbnail(points)
+                    }
+                    TextButton(onClick = { cycling(ride.id) }) { Text("Xem chuyến đạp") }
+                }
+            }
+        }
         if (current.isEmpty()) item {
             Section("Hôm nay") {
                 Hint("Chưa có buổi tập chờ thực hiện.")
@@ -91,7 +112,7 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
                 last.firstOrNull()?.let { Hint("Gần nhất · ${it.session.title} · ${timeLabel(it.session.started)}") }
             }
         }
-        item {
+        if ("weight" in settings.trackedMetrics) item {
             Section("Cân nặng") {
                 if (latest == null) Hint("Chưa có số đo. Thêm cân nặng trong mục Tiến độ.")
                 else {
@@ -110,7 +131,7 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
             }
         }
         item {
-            Section("Nhóm cơ và phục hồi") {
+            Section("Nhóm cơ đã tập") {
                 if (recent.isEmpty()) Hint("Chưa có buổi tập để theo dõi nhóm cơ.")
                 val muscles = recent.flatMap { detail ->
                     Analytics.performed(detail).filter { it.second.kind != SetKind.WARMUP }.map { it.first.muscle to detail.session.started }
@@ -128,11 +149,30 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
     }
 }
 
+@Composable private fun RouteThumbnail(points: List<RidePoint>) {
+    if (points.isEmpty()) return
+    val color = MaterialTheme.colorScheme.tertiary
+    val positions = remember(points) {
+        val longitudeScale = kotlin.math.cos(Math.toRadians(points.first().lat))
+        val west = points.minOf { it.lon }
+        val north = points.maxOf { it.lat }
+        points.map { Offset(((it.lon - west) * longitudeScale).toFloat(), (north - it.lat).toFloat()) }
+    }
+    Canvas(Modifier.size(100.dp, 68.dp).padding(5.dp)) {
+        val w = positions.maxOf { it.x }
+        val h = positions.maxOf { it.y }
+        val scale = minOf(size.width / w.coerceAtLeast(1e-8f), size.height / h.coerceAtLeast(1e-8f))
+        val origin = Offset((size.width - w * scale) / 2, (size.height - h * scale) / 2)
+        for (i in 1 until positions.size) {
+            if (!points[i].newSegment) drawLine(color, origin + positions[i - 1] * scale, origin + positions[i] * scale, 2.dp.toPx())
+        }
+        drawCircle(color, 3.dp.toPx(), origin + positions.last() * scale)
+    }
+}
+
 @Composable fun ProfileScreen(vm: GymViewModel, settings: () -> Unit, library: () -> Unit) {
     val profileFlow = remember(vm) { vm.repository.dao.profile() }
-    val goalsFlow = remember(vm) { vm.repository.dao.goals() }
     val profile by profileFlow.collectAsStateWithLifecycle(null)
-    val goals by goalsFlow.collectAsStateWithLifecycle(emptyList())
     var editing by remember { mutableStateOf(false) }
     Page("Cá nhân") {
         item {
@@ -140,22 +180,16 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
                 val value = profile
                 if (value == null) Hint("Thông tin hồ sơ là tùy chọn.")
                 else {
-                    if (value.goal.isNotBlank()) Text(value.goal)
-                    if (value.weekly != null) Hint("${value.weekly} buổi mỗi tuần")
                     if (value.height != null) Hint("Chiều cao ${num(value.height)} cm")
-                    if (value.targetWeight != null) Hint("Mục tiêu ${num(value.targetWeight)} kg")
+                    if (value.initialWeight != null) Hint("Cân nặng ban đầu ${num(value.initialWeight)} kg")
                 }
                 Button(onClick = { editing = true }) { Text("Chỉnh sửa hồ sơ") }
             }
         }
+        item { BodyTrackingSettings(vm) }
         item {
             TextButton(onClick = library) { Text("Thư viện bài tập") }
             TextButton(onClick = settings) { Text("Cài đặt và sao lưu") }
-        }
-        if (goals.isNotEmpty()) item { Text("Lịch sử mục tiêu", style = MaterialTheme.typography.titleLarge) }
-        items(goals, key = { it.id }) { goal ->
-            ListItem(headlineContent = { Text(goal.name.ifBlank { "Mục tiêu cân nặng" }) },
-                supportingContent = { Hint(timeLabel(goal.recorded) + (goal.weight?.let { " · ${num(it)} kg" } ?: "")) })
         }
     }
     if (editing) ProfileForm(vm, profile ?: Profile()) { editing = false }
@@ -165,15 +199,10 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
     var draft by remember { mutableStateOf(value) }
     var height by rememberSaveable { mutableStateOf(input(value.height)) }
     var initial by rememberSaveable { mutableStateOf(input(value.initialWeight)) }
-    var target by rememberSaveable { mutableStateOf(input(value.targetWeight)) }
-    var weekly by rememberSaveable { mutableStateOf(value.weekly?.toString().orEmpty()) }
-    var duration by rememberSaveable { mutableStateOf(value.duration?.toString().orEmpty()) }
-    val valid = listOf(height, initial, target).all { it.isBlank() || (it.decimal() ?: 0.0) > 0 } &&
-        (weekly.isBlank() || (weekly.whole() ?: 0) in 1..7) && (duration.isBlank() || (duration.whole() ?: 0) > 0) &&
+    val valid = listOf(height, initial).all { it.isBlank() || (it.decimal() ?: 0.0) > 0 } &&
         (draft.birth.isBlank() || draft.birth.day()?.let { !it.isAfter(today()) } == true)
-    DialogForm("Hồ sơ và mục tiêu", close, enabled = valid, save = {
-        vm.run { vm.repository.profile(draft.copy(height = height.decimal(), initialWeight = initial.decimal(),
-            targetWeight = target.decimal(), weekly = weekly.whole(), duration = duration.whole())) }
+    DialogForm("Hồ sơ cá nhân", close, enabled = valid, save = {
+        vm.run { vm.repository.profile(draft.copy(height = height.decimal(), initialWeight = initial.decimal())) }
         close()
     }) {
         Field("Tên hiển thị", draft.name, { draft = draft.copy(name = it) })
@@ -181,17 +210,6 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
         Field("Giới tính", draft.gender, { draft = draft.copy(gender = it) })
         Field("Chiều cao (cm)", height, { height = it }, numeric = true)
         Field("Cân nặng ban đầu (kg)", initial, { initial = it }, numeric = true)
-        Field("Cân nặng mục tiêu (kg)", target, { target = it }, numeric = true)
-        Field("Kinh nghiệm tập luyện", draft.experience, { draft = draft.copy(experience = it) })
-        Options("Chọn mục tiêu", listOf("Tăng cơ", "Giảm mỡ", "Tăng sức mạnh", "Duy trì thể trạng",
-            "Cải thiện vóc dáng", "Tăng sức bền"), { it }) { draft = draft.copy(goal = it) }
-        Field("Mục tiêu", draft.goal, { draft = draft.copy(goal = it) })
-        Field("Số buổi mỗi tuần", weekly, { weekly = it }, numeric = true)
-        Field("Thời lượng mỗi buổi (phút)", duration, { duration = it }, numeric = true)
-        Field("Thiết bị hiện có", draft.equipment, { draft = draft.copy(equipment = it) })
-        Field("Nhóm cơ ưu tiên", draft.muscles, { draft = draft.copy(muscles = it) })
-        Field("Ghi chú thể chất", draft.condition, { draft = draft.copy(condition = it) }, singleLine = false)
-        Field("Bài tập muốn hạn chế", draft.avoid, { draft = draft.copy(avoid = it) })
     }
 }
 

@@ -1,5 +1,11 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#C8F46B" android:pathData="M37,41h8v26h-8zM63,41h8v26h-8zM31,48h4v12h-4zM73,48h4v12h-4zM47,51h14v6h-14z" />
+    <group android:pivotX="54" android:pivotY="54" android:rotation="-32">
+        <!-- Stepped weight plates and an integrated T-shaped grip. -->
+        <path android:fillColor="#D2FA76"
+            android:pathData="M30,46 Q30,44 32,44 H35 V64 H32 Q30,64 30,62 Z M37,40 Q37,38 39,38 H44 Q46,38 46,40 V68 Q46,70 44,70 H39 Q37,70 37,68 Z M62,40 Q62,38 64,38 H69 Q71,38 71,40 V68 Q71,70 69,70 H64 Q62,70 62,68 Z M73,44 H76 Q78,44 78,46 V62 Q78,64 76,64 H73 Z M46,49 H62 V55 H57 V63 H51 V55 H46 Z" />
+        <path android:fillColor="#9AC647"
+            android:pathData="M30,57 H35 V64 H32 Q30,64 30,62 Z M37,63 H46 V68 Q46,70 44,70 H39 Q37,70 37,68 Z M62,63 H71 V68 Q71,70 69,70 H64 Q62,70 62,68 Z M73,57 H78 V62 Q78,64 76,64 H73 Z" />
+    </group>
 </vector>

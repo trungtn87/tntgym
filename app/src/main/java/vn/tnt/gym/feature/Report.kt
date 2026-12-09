@@ -25,8 +25,6 @@ import java.time.ZoneId
     var format by rememberSaveable { mutableStateOf("CSV") }
     var workout by rememberSaveable { mutableStateOf(true) }
     var body by rememberSaveable { mutableStateOf(false) }
-    var nutrition by rememberSaveable { mutableStateOf(false) }
-    var recovery by rememberSaveable { mutableStateOf(false) }
     var healthSource by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedWorkout by rememberSaveable { mutableStateOf<String?>(null) }
     var output by remember { mutableStateOf<String?>(null) }
@@ -44,24 +42,19 @@ import java.time.ZoneId
     val sessionsFlow = remember(dao, lower, upper) { dao.range(lower, upper) }
     val plansFlow = remember(dao) { dao.schedule() }
     val bodyFlow = remember(dao, lower, upper) { dao.journalRange("body", lower, upper) }
-    val nutritionFlow = remember(dao, lower, upper) { dao.journalRange("nutrition", lower, upper) }
-    val sleepFlow = remember(dao, lower, upper) { dao.journalRange("recovery", lower, upper) }
     val healthFlow = remember(dao, lower, upper) { dao.journalRange("health", lower, upper) }
     val sessions by sessionsFlow.collectAsStateWithLifecycle(emptyList())
     val plans by plansFlow.collectAsStateWithLifecycle(emptyList())
     val measurements by bodyFlow.collectAsStateWithLifecycle(emptyList())
-    val meals by nutritionFlow.collectAsStateWithLifecycle(emptyList())
-    val sleep by sleepFlow.collectAsStateWithLifecycle(emptyList())
     val health by healthFlow.collectAsStateWithLifecycle(emptyList())
-    val report = remember(from, to, valid, workout, body, nutrition, recovery, healthSource, sessions, plans, measurements, meals, sleep, health, single) {
+    val report = remember(from, to, valid, workout, body, healthSource, sessions, plans, measurements, health, single) {
         if (!valid) null else Reports.build(from.toString(), to.toString(), ZoneId.systemDefault(),
             if (single != null) listOf(single) else sessions.takeIf { workout },
             plans.filter { plan ->
                 if (single != null) plan.id == single.session.scheduleId
                 else plan.day >= checkNotNull(from).toEpochDay() && plan.day <= checkNotNull(to).toEpochDay()
             },
-            measurements.takeIf { body && single == null }, meals.takeIf { nutrition && single == null },
-            sleep.takeIf { recovery && single == null }, sessionTitle = single?.session?.title,
+            measurements.takeIf { body && single == null }, nutrition = null, recovery = null, sessionTitle = single?.session?.title,
             health = health.filter { it.source == healthSource }.takeIf { single == null && healthSource != null })
     }
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
@@ -105,15 +98,13 @@ import java.time.ZoneId
                 else {
                     ReportOption("Tập luyện và lịch", workout) { workout = it }
                     ReportOption("Thay đổi số đo cơ thể", body) { body = it }
-                    ReportOption("Dinh dưỡng trung bình", nutrition) { nutrition = it }
-                    ReportOption("Giấc ngủ tự ghi nhận", recovery) { recovery = it }
                     val sources = health.map { it.source }.distinct().sorted()
                     if (sources.isNotEmpty()) Options(healthSource ?: "Nguồn Health Connect", listOf(null) + sources,
                         { it ?: "Bỏ dữ liệu Health Connect" }) { healthSource = it }
                 }
                 Options(format, listOf("CSV", "JSON", "Markdown", "Văn bản", "AI_EXPORT"), { it }) { format = it }
                 if (format == "AI_EXPORT") Hint("Tệp chỉ gồm các mục được chọn và được lưu ở nơi bạn chỉ định.")
-                Button(enabled = report != null && (single != null || workout || body || nutrition || recovery || report.health != null), onClick = {
+                Button(enabled = report != null && (single != null || workout || body || report.health != null), onClick = {
                     val current = checkNotNull(report)
                     val selectedFormat = format
                     vm.run {
@@ -134,8 +125,6 @@ import java.time.ZoneId
                         value.completionPercent?.let { Hint("Hoàn thành lịch · ${num(it)}%") }
                     }
                     result.bodyChange?.get("weight")?.let { Hint("Thay đổi cân nặng · ${num(it)} kg") }
-                    result.nutritionDailyAverage?.get("kcal")?.let { Hint("Dinh dưỡng trung bình · ${num(it)} kcal/ngày có ghi nhận") }
-                    result.sleepHours?.let { Hint("Ngủ trung bình · ${num(it)} giờ") }
                     result.health?.let { Hint("${it.observations} bản ghi · ${it.source}") }
                     result.comments?.forEach { Hint(it) }
                 }

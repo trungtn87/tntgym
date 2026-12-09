@@ -95,9 +95,7 @@ interface GymDao {
 
     @Query("SELECT * FROM user_profile WHERE id = 1") fun profile(): Flow<Profile?>
     @Query("SELECT * FROM user_profile WHERE id = 1") suspend fun profileNow(): Profile?
-    @Query("SELECT * FROM user_goals ORDER BY recorded DESC") fun goals(): Flow<List<Goal>>
     @Upsert suspend fun save(value: Profile)
-    @Insert suspend fun insert(value: Goal)
 
     @Query("SELECT * FROM journal WHERE type = :type ORDER BY recorded DESC LIMIT :limit")
     fun journal(type: String, limit: Int): Flow<List<Journal>>
@@ -113,6 +111,24 @@ interface GymDao {
     @Query("DELETE FROM progress_photos") suspend fun clearPhotos()
     @Query("SELECT * FROM progress_photos") suspend fun allPhotos(): List<ProgressPhoto>
     @Insert suspend fun insertPhotos(values: List<ProgressPhoto>)
+
+    @Query("SELECT * FROM rides WHERE started >= :start AND started < :end ORDER BY started")
+    fun calendarRides(start: Long, end: Long): Flow<List<Ride>>
+    @Query("SELECT * FROM workout_sessions WHERE started >= :start AND started < :end ORDER BY started")
+    fun calendarSessions(start: Long, end: Long): Flow<List<Session>>
+    @Query("SELECT * FROM rides ORDER BY started DESC") fun rides(): Flow<List<Ride>>
+    @Query("SELECT * FROM ride_points WHERE rideId = :id ORDER BY stamp") fun route(id: String): Flow<List<RidePoint>>
+    @Query("SELECT * FROM rides") suspend fun allRides(): List<Ride>
+    @Query("SELECT * FROM ride_points") suspend fun allRidePoints(): List<RidePoint>
+    @Query("DELETE FROM rides") suspend fun clearRides()
+    @Insert suspend fun insertRides(values: List<Ride>)
+    @Insert suspend fun insertRidePoints(values: List<RidePoint>)
+    @Query("UPDATE rides SET metres = :metres, updated = :updated WHERE id = :id")
+    suspend fun updateRide(id: String, metres: Double, updated: Long)
+    @Transaction suspend fun recordPoint(point: RidePoint, metres: Double, updated: Long) {
+        insertRidePoints(listOf(point))
+        updateRide(point.rideId, metres, updated)
+    }
 
     @Query("SELECT * FROM exercises") suspend fun allExercises(): List<Exercise>
     @Query("SELECT * FROM training_programs") suspend fun allPrograms(): List<Program>
@@ -141,8 +157,9 @@ interface GymDao {
 
 @Database(
     entities = [Exercise::class, Program::class, Schedule::class, Session::class, SessionExercise::class,
-        WorkoutSet::class, Profile::class, Goal::class, Journal::class, ProgressPhoto::class],
-    version = 2
+        WorkoutSet::class, Profile::class, Goal::class, Journal::class, ProgressPhoto::class, Ride::class, RidePoint::class],
+    autoMigrations = [AutoMigration(from = 2, to = 3)],
+    version = 3
 )
 @TypeConverters(Columns::class)
 abstract class GymDatabase : RoomDatabase() {

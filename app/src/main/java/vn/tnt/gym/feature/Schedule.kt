@@ -2,6 +2,9 @@ package vn.tnt.gym.feature
 
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -12,6 +15,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import vn.tnt.gym.core.designsystem.*
 import vn.tnt.gym.core.model.*
+import java.time.Instant
+import java.time.ZoneId
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -37,7 +42,7 @@ private fun clock(minute: Int): String = LocalTime.of(minute / 60, minute % 60).
 @Composable fun CalendarScreen(vm: GymViewModel, workout: () -> Unit, programs: () -> Unit) {
     val flow = remember(vm) { vm.repository.dao.schedule() }
     val schedule by flow.collectAsStateWithLifecycle(emptyList())
-    var view by rememberSaveable { mutableStateOf("Tuần") }
+    var view by rememberSaveable { mutableStateOf("Tháng") }
     var epoch by rememberSaveable { mutableLongStateOf(today().toEpochDay()) }
     var form by remember { mutableStateOf<Schedule?>(null) }
     var moving by remember { mutableStateOf(false) }
@@ -54,19 +59,27 @@ private fun clock(minute: Int): String = LocalTime.of(minute / 60, minute % 60).
         else -> LocalDate.MAX
     }
     val visible = schedule.filter { it.day in first.toEpochDay()..last.toEpochDay() }
+    val entries = if (view == "Tháng") visible.filter { it.day == epoch } else visible
+    val programFlow = remember(vm) { vm.repository.dao.programs() }
+    val programsById = programFlow.collectAsStateWithLifecycle(emptyList()).value.associateBy { it.id }
+    val month = anchor.withDayOfMonth(1)
+    val zone = ZoneId.systemDefault()
+    val dao = vm.repository.dao
+    val rides = if (view == "Tháng") remember(dao, month, zone) {
+        dao.calendarRides(month.millis(zone), month.plusMonths(1).millis(zone))
+    }.collectAsStateWithLifecycle(emptyList()).value else emptyList()
+    val sessions = if (view == "Tháng") remember(dao, month, zone) {
+        dao.calendarSessions(month.millis(zone), month.plusMonths(1).millis(zone))
+    }.collectAsStateWithLifecycle(emptyList()).value else emptyList()
+    fun localDay(stamp: Long) = Instant.ofEpochMilli(stamp).atZone(zone).toLocalDate().toEpochDay()
+    val dayRides = rides.filter { localDay(it.started) == epoch }
+    val daySessions = sessions.filter { localDay(it.started) == epoch }
+    val linkedSessions = daySessions.mapNotNull { it.scheduleId }.toSet()
     Page("Lịch tập") {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { moving = false; form = Schedule(day = epoch, title = "") }) { Text("Lên lịch") }
                 OutlinedButton(onClick = programs) { Text("Giáo án") }
-            }
-            Row {
-                TextButton(onClick = { moving = false; form = Schedule(day = epoch, title = "Ngày nghỉ", restDay = true) }) {
-                    Text("Thêm ngày nghỉ")
-                }
-                TextButton(onClick = { bulk = true }, enabled = visible.any { it.status == Status.PLANNED && !it.restDay }) {
-                    Text("Dời nhiều buổi")
-                }
             }
         }
         item { Options(view, listOf("Tuần", "Tháng", "Danh sách"), { it }) { view = it } }
@@ -92,13 +105,37 @@ private fun clock(minute: Int): String = LocalTime.of(minute / 60, minute % 60).
                 }
             }
         }
-        if (view == "Tháng") item { MonthGrid(first, visible.map { it.day }.toSet()) { day ->
-            epoch = day
-            view = "Tuần"
-        } }
-        if (visible.isEmpty()) item { Hint("Chưa có buổi tập trong khoảng này.") }
-        items(visible, key = { it.id }) { entry ->
+        if (view == "Tháng") {
+            item {
+                val occupied = visible.map { it.day } + rides.map { localDay(it.started) } + sessions.map { localDay(it.started) }
+                MonthGrid(first, epoch, occupied.toSet()) { epoch = it }
+            }
+            item {
+                val prefix = if (anchor == today()) "Hôm nay" else "Ngày đã chọn"
+                Text("$prefix · ${dayLabel(epoch)}", style = MaterialTheme.typography.titleLarge)
+            }
+            items(dayRides, key = { "ride-${it.id}" }) { ride ->
+                Section("Đạp xe ngoài trời") {
+                    Hint(timeLabel(ride.started))
+                    Text("${num(ride.metres / 1000)} km · ${duration(ride.updated - ride.started)}")
+                }
+            }
+            items(daySessions, key = { "session-${it.id}" }) { session ->
+                Section(session.title) {
+                    Hint(timeLabel(session.started) + " · " + statusLabel(session.status))
+                    session.ended?.let { Hint("Thời lượng · ${duration(it - session.started)}") }
+                    val plan = entries.find { it.id == session.scheduleId }
+                    programsById[session.programId ?: plan?.programId]?.let { Hint("Giáo án · ${it.name}") }
+                    if (session.ended == null) TextButton(onClick = workout) { Text("Tiếp tục") }
+                }
+            }
+        }
+        if (entries.isEmpty() && dayRides.isEmpty() && daySessions.isEmpty()) item {
+            Hint(if (view == "Tháng") "Ngày này chưa có lịch tập hoặc hoạt động." else "Chưa có buổi tập trong khoảng này.")
+        }
+        items(entries.filterNot { it.id in linkedSessions }, key = { it.id }) { entry ->
             Section(entry.title) {
+                programsById[entry.programId]?.let { Hint("Giáo án · ${it.name}") }
                 Hint(dayLabel(entry.day) + (entry.minute?.let { " · ${clock(it)}" } ?: "") + if (entry.restDay && entry.status == Status.PLANNED) "" else " · " + statusLabel(entry.displayStatus()))
                 if (entry.items.isNotEmpty()) Hint("${entry.items.size} bài · ${entry.items.sumOf { it.count }} set dự kiến")
                 if (entry.status == Status.PLANNED) {
@@ -108,6 +145,16 @@ private fun clock(minute: Int): String = LocalTime.of(minute / 60, minute % 60).
                         TextButton(onClick = { vm.run { vm.repository.skip(entry.id) } }) { Text(if (entry.restDay) "Hủy ngày nghỉ" else "Bỏ qua") }
                     }
                 } else if (entry.status == Status.IN_PROGRESS) TextButton(onClick = workout) { Text("Tiếp tục") }
+            }
+        }
+        item {
+            Row {
+                TextButton(onClick = { moving = false; form = Schedule(day = epoch, title = "Ngày nghỉ", restDay = true) }) {
+                    Text("Thêm ngày nghỉ")
+                }
+                TextButton(onClick = { bulk = true }, enabled = visible.any { it.status == Status.PLANNED && !it.restDay }) {
+                    Text("Dời nhiều buổi")
+                }
             }
         }
     }
@@ -140,7 +187,7 @@ private fun clock(minute: Int): String = LocalTime.of(minute / 60, minute % 60).
     }
 }
 
-@Composable private fun MonthGrid(first: LocalDate, occupied: Set<Long>, select: (Long) -> Unit) {
+@Composable private fun MonthGrid(first: LocalDate, selected: Long, occupied: Set<Long>, select: (Long) -> Unit) {
     val offset = first.dayOfWeek.value - 1
     Column {
         Row { weekdays.forEach { HintCell(it, Modifier.weight(1f)) } }
@@ -151,8 +198,16 @@ private fun clock(minute: Int): String = LocalTime.of(minute / 60, minute % 60).
                     Box(Modifier.weight(1f)) {
                         if (day in 1..first.lengthOfMonth()) {
                             val epoch = first.withDayOfMonth(day).toEpochDay()
-                            TextButton(contentPadding = PaddingValues(0.dp), onClick = { select(epoch) }) {
-                                Text(day.toString() + if (epoch in occupied) "·" else "")
+                            TextButton(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp),
+                                colors = if (epoch == selected) ButtonDefaults.buttonColors()
+                                    else ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface), onClick = { select(epoch) }) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(day.toString())
+                                    Box(Modifier.size(4.dp).background(
+                                        if (epoch !in occupied) androidx.compose.ui.graphics.Color.Transparent
+                                        else if (epoch == selected) MaterialTheme.colorScheme.onPrimary
+                                        else MaterialTheme.colorScheme.primary, CircleShape))
+                                }
                             }
                         }
                     }
@@ -161,7 +216,7 @@ private fun clock(minute: Int): String = LocalTime.of(minute / 60, minute % 60).
         }
     }
 }
-@Composable private fun HintCell(value: String, modifier: Modifier) { Box(modifier.padding(start = 9.dp)) { Hint(value) } }
+@Composable private fun HintCell(value: String, modifier: Modifier) { Box(modifier, contentAlignment = Alignment.Center) { Hint(value) } }
 
 @Composable private fun ScheduleForm(entry: Schedule, moving: Boolean, vm: GymViewModel, close: () -> Unit, save: (Schedule) -> Unit) {
     val flow = remember(vm) { vm.repository.dao.programs() }
@@ -197,6 +252,7 @@ private fun clock(minute: Int): String = LocalTime.of(minute / 60, minute % 60).
     val stream = remember(vm) { vm.repository.dao.programs() }
     val programs by stream.collectAsStateWithLifecycle(emptyList())
     var editing by remember { mutableStateOf<Program?>(null) }
+    var activateWithCycle by remember { mutableStateOf(false) }
     var cycle by remember { mutableStateOf<Program?>(null) }
     var archived by rememberSaveable { mutableStateOf(false) }
     val available = programs.filter { it.archived == archived }
@@ -232,16 +288,21 @@ private fun clock(minute: Int): String = LocalTime.of(minute / 60, minute % 60).
                     }
                 }
                 if (!archived) Row {
-                    TextButton(onClick = { vm.run { vm.repository.program(program.copy(active = !program.active)) } }) {
+                    TextButton(onClick = {
+                        if (!program.active && program.templates.isNotEmpty()) {
+                            activateWithCycle = true
+                            cycle = program
+                        } else vm.run { vm.repository.program(program.copy(active = !program.active)) }
+                    }) {
                         Text(if (program.active) "Tạm dừng" else "Kích hoạt")
                     }
-                    TextButton(onClick = { cycle = program }, enabled = program.templates.isNotEmpty()) { Text("Lịch theo chu kỳ") }
+                    TextButton(onClick = { activateWithCycle = false; cycle = program }, enabled = program.templates.isNotEmpty()) { Text("Lịch theo chu kỳ") }
                 }
             }
         }
     }
     editing?.let { ProgramEditor(vm, it) { editing = null } }
-    cycle?.let { CycleForm(vm, it) { cycle = null } }
+    cycle?.let { CycleForm(vm, it, activateWithCycle) { cycle = null } }
 }
 
 @Composable private fun ProgramEditor(vm: GymViewModel, original: Program, close: () -> Unit) {
@@ -355,11 +416,11 @@ private fun clock(minute: Int): String = LocalTime.of(minute / 60, minute % 60).
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable private fun CycleForm(vm: GymViewModel, value: Program, close: () -> Unit) {
+@Composable private fun CycleForm(vm: GymViewModel, value: Program, activate: Boolean, close: () -> Unit) {
     var days by remember { mutableStateOf(setOf<Int>()) }
     var time by remember { mutableStateOf("") }
     DialogForm("Lịch theo chu kỳ", close, enabled = days.isNotEmpty() && (time.isBlank() || minute(time) != null), save = {
-        vm.run { vm.repository.generateSchedule(value, days, minute(time)); vm.notify("Đã tạo lịch theo chu kỳ.") }
+        vm.run { vm.repository.generateSchedule(value, days, minute(time), activate); vm.notify("Đã tạo lịch theo chu kỳ.") }
         close()
     }) {
         Hint("Chọn các ngày tập lặp lại trong ${value.weeks} tuần.")
