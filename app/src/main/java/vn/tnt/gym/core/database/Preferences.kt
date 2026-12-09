@@ -7,6 +7,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import vn.tnt.gym.core.model.PortablePreferences
+import vn.tnt.gym.core.model.defaultTrackedMetrics
 import javax.inject.Inject
 
 private val Context.gymSettings by preferencesDataStore("gym_settings")
@@ -18,7 +19,8 @@ data class GymPreferences(
     val restAlerts: Boolean = false,
     val reminders: Set<String> = emptySet(),
     val backupTree: String? = null,
-    val lockPhotos: Boolean = false
+    val lockPhotos: Boolean = false,
+    val trackedMetrics: Set<String> = defaultTrackedMetrics
 )
 
 class PreferencesStore @Inject constructor(@ApplicationContext context: Context) {
@@ -29,20 +31,30 @@ class PreferencesStore @Inject constructor(@ApplicationContext context: Context)
     private val reminders = stringSetPreferencesKey("reminders")
     private val backupTree = stringPreferencesKey("backup_tree")
     private val lockPhotos = booleanPreferencesKey("lock_photos")
+    private val trackedMetrics = stringSetPreferencesKey("tracked_metrics")
     val values = store.data.map {
         GymPreferences(ThemeMode.entries.firstOrNull { mode -> mode.name == it[theme] } ?: ThemeMode.SYSTEM,
-            it[autoRest] ?: true, it[restAlerts] ?: false, it[reminders].orEmpty(), it[backupTree], it[lockPhotos] ?: false)
+            it[autoRest] ?: true, it[restAlerts] ?: false, it[reminders].orEmpty(), it[backupTree], it[lockPhotos] ?: false,
+            it[trackedMetrics] ?: defaultTrackedMetrics)
     }
     suspend fun portable(): PortablePreferences = values.first().let {
-        PortablePreferences(it.theme.name, it.autoRest, it.restAlerts, it.reminders)
+        PortablePreferences(it.theme.name, it.autoRest, it.restAlerts, it.reminders, it.trackedMetrics)
     }
 
     suspend fun restore(value: PortablePreferences) {
         store.edit {
+            it[trackedMetrics] = value.trackedMetrics
             it[theme] = ThemeMode.entries.firstOrNull { mode -> mode.name == value.theme }?.name ?: ThemeMode.SYSTEM.name
             it[autoRest] = value.autoRest
             it[restAlerts] = value.restAlerts
             it[reminders] = value.reminders.intersect(Reminder.entries.map(Reminder::id).toSet())
+        }
+    }
+
+    suspend fun trackMetric(key: String, enabled: Boolean) {
+        store.edit { prefs ->
+            val current = prefs[trackedMetrics] ?: defaultTrackedMetrics
+            prefs[trackedMetrics] = if (enabled) current + key else current - key
         }
     }
 

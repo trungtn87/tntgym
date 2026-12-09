@@ -223,12 +223,15 @@ data class ProgressPhoto(
 
 data class PhotoInfo(val id: String, val recorded: Long, val angle: String, val measurementId: String?)
 
+val defaultTrackedMetrics = setOf("weight", "height")
+
 @Serializable
 data class PortablePreferences(
     val theme: String,
     val autoRest: Boolean,
     val restAlerts: Boolean,
-    val reminders: Set<String>
+    val reminders: Set<String>,
+    val trackedMetrics: Set<String> = defaultTrackedMetrics
 )
 
 @Serializable

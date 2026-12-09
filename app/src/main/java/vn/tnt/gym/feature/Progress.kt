@@ -31,6 +31,31 @@ private val body = JournalKind("Chỉ số cơ thể", "Số đo", listOf(
         Metric("circumference$i", "$name (cm)", 500.0, 0.1)
     }.toTypedArray()
 ))
+@OptIn(ExperimentalLayoutApi::class)
+@Composable internal fun BodyTrackingSettings(vm: GymViewModel) {
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Section("Số đo theo dõi") {
+        TextButton(onClick = { expanded = !expanded }) {
+            Text(if (expanded) "Thu gọn" else "Chọn chỉ số (${body.metrics.count { it.key in settings.trackedMetrics }})")
+        }
+        if (expanded) {
+            body.metrics.groupBy { if (it.key.startsWith("circumference")) "Số đo vòng" else "Chỉ số cơ thể" }
+                .forEach { (group, metrics) ->
+                    Text(group, style = MaterialTheme.typography.titleMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        metrics.forEach { metric ->
+                            val checked = metric.key in settings.trackedMetrics
+                            FilterChip(selected = checked, onClick = {
+                                vm.run { vm.preferences.trackMetric(metric.key, !checked) }
+                            }, label = { Text(metric.label) })
+                        }
+                    }
+                }
+        }
+    }
+}
+
 @Composable fun ProgressScreen(vm: GymViewModel, history: () -> Unit, journal: (String) -> Unit, reports: () -> Unit) {
     val periodOptions = listOf("7 ngày", "30 ngày", "90 ngày", "6 tháng", "1 năm", "Tất cả", "Tùy chọn")
     var customStart by rememberSaveable { mutableStateOf(today().minusDays(29).toString()) }
@@ -57,10 +82,12 @@ private val body = JournalKind("Chỉ số cơ thể", "Số đo", listOf(
     val days = remember(sessions) { sessions.groupingBy { detail ->
         Instant.ofEpochMilli(detail.session.started).atZone(ZoneId.systemDefault()).toLocalDate()
     }.eachCount() }
-    val metric = vn.tnt.gym.feature.body.metrics.first { it.key == bodyMetric }
-    val points = remember(body, start, end, bodyMetric) {
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val tracked = vn.tnt.gym.feature.body.metrics.filter { it.key in settings.trackedMetrics }
+    val metric = tracked.find { it.key == bodyMetric } ?: tracked.firstOrNull()
+    val points = remember(body, start, end, metric) {
         body.filter { it.recorded in (start?.millis() ?: Long.MIN_VALUE) until end.millis() }.mapNotNull { row ->
-            row.metrics[bodyMetric]?.let { row.recorded to it }
+            row.metrics[metric?.key]?.let { row.recorded to it }
         }.sortedBy { it.first }
     }
     Page("Tiến độ") {
@@ -98,12 +125,15 @@ private val body = JournalKind("Chỉ số cơ thể", "Số đo", listOf(
         }
         item {
             Section("Chỉ số cơ thể") {
-                Options(metric.label, vn.tnt.gym.feature.body.metrics, { it.label }) { bodyMetric = it.key }
-                TrendChart(points, metric.label)
-                if (bodyMetric == "weight") Analytics.dailyAverage(body, "weight", today(), ZoneId.systemDefault(), 7)?.let {
-                    Hint("Trung bình 7 ngày · ${num(it)} kg")
+                if (metric == null) Hint("Chọn chỉ số muốn theo dõi trong Cá nhân → Số đo theo dõi.")
+                else {
+                    Options(metric.label, tracked, { it.label }) { bodyMetric = it.key }
+                    TrendChart(points, metric.label)
+                    if (metric.key == "weight") Analytics.dailyAverage(body, "weight", today(), ZoneId.systemDefault(), 7)?.let {
+                        Hint("Trung bình 7 ngày · ${num(it)} kg")
+                    }
+                    if (points.size > 1) Hint("Thay đổi trong khoảng đã chọn · ${num(points.last().second - points.first().second)}")
                 }
-                if (points.size > 1) Hint("Thay đổi trong khoảng đã chọn · ${num(points.last().second - points.first().second)}")
                 TextButton(onClick = { journal("body") }) { Text("Xem và nhập số đo") }
                 TextButton(onClick = { journal("photos") }) { Text("Nhật ký hình thể") }
                 TextButton(onClick = { journal("health") }) { Text("Health Connect") }
@@ -169,10 +199,12 @@ private val body = JournalKind("Chỉ số cơ thể", "Số đo", listOf(
         "body" -> Unit
         else -> { LaunchedEffect(type) { back() }; return }
     }
-    val kind = body
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val kind = body.copy(metrics = body.metrics.filter { it.key in settings.trackedMetrics })
     val flow = remember(vm, type) { vm.repository.dao.journal(type, 1000) }
     val profileFlow = remember(vm) { vm.repository.dao.profile() }
-    val values by flow.collectAsStateWithLifecycle(emptyList())
+    val allEntries by flow.collectAsStateWithLifecycle(emptyList())
+    val values = allEntries.filter { entry -> entry.metrics.keys.any { it in settings.trackedMetrics } || entry.notes.isNotBlank() }
     val profile by profileFlow.collectAsStateWithLifecycle(null)
     val currentWeight = values.firstNotNullOfOrNull { it.metrics["weight"] }
     val currentHeight = values.firstNotNullOfOrNull { it.metrics["height"] } ?: profile?.height
@@ -187,8 +219,9 @@ private val body = JournalKind("Chỉ số cơ thể", "Số đo", listOf(
         item { TextButton(onClick = back) { Text("Quay lại") } }
         item {
             Section("Theo dõi") {
-                Analytics.bmi(currentWeight, currentHeight)?.let { Hint("BMI · ${num(it)}") }
-                if (currentWeight != null) Hint("Cân nặng mới nhất · ${num(currentWeight)} kg")
+                if (kind.metrics.isEmpty()) Hint("Chọn chỉ số trong Cá nhân → Số đo theo dõi.")
+                if ("weight" in settings.trackedMetrics && "height" in settings.trackedMetrics) Analytics.bmi(currentWeight, currentHeight)?.let { Hint("BMI · ${num(it)}") }
+                if ("weight" in settings.trackedMetrics && currentWeight != null) Hint("Cân nặng mới nhất · ${num(currentWeight)} kg")
                 if (values.size > 1) TextButton(onClick = { compare = !compare }) { Text("So sánh hai lần đo") }
             }
         }
@@ -205,7 +238,7 @@ private val body = JournalKind("Chỉ số cơ thể", "Số đo", listOf(
                 }
             }
         }
-        item { Button(onClick = { edit = Journal(type = type, recorded = System.currentTimeMillis()) }) { Text("Thêm ${kind.entry.lowercase(vietnamese)}") } }
+        item { Button(enabled = kind.metrics.isNotEmpty(), onClick = { edit = Journal(type = type, recorded = System.currentTimeMillis()) }) { Text("Thêm ${kind.entry.lowercase(vietnamese)}") } }
         if (values.isEmpty()) item { Hint("Chưa có dữ liệu.") }
         items(values, key = { it.id }) { entry ->
             Section(entry.label.ifBlank { kind.entry }) {
@@ -246,15 +279,26 @@ private val dateTime = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm").withResol
         val raw = fields[metric.key].orEmpty()
         raw.isBlank() || raw.decimal()?.let { it in metric.min..metric.max } == true
     }
-    val values = fields.mapNotNull { (key, value) -> value.decimal()?.let { key to it } }.toMap()
+    val edited = kind.metrics.mapNotNull { metric ->
+        fields[metric.key]?.decimal()?.let { metric.key to it }
+    }.toMap()
+    val values = entry.metrics.filterKeys { key -> kind.metrics.none { it.key == key } } + edited
+    var details by rememberSaveable { mutableStateOf(false) }
     DialogForm(kind.entry, close, enabled = valid && parsed != null && (values.isNotEmpty() || notes.isNotBlank()), save = {
         save(entry.copy(recorded = checkNotNull(parsed).atZone(zone).toInstant().toEpochMilli(), source = source,
             label = label, notes = notes, metrics = values))
     }) {
-        Field("Tên", label, { label = it })
-        Field("Ngày giờ (YYYY-MM-DD HH:mm)", time, { time = it })
-        Options(source, listOf("Thủ công", "Thiết bị đo", "Ước tính"), { it }) { source = it }
-        kind.metrics.forEach { metric -> Field(metric.label, fields[metric.key].orEmpty(), { fields[metric.key] = it }, numeric = true) }
-        Field("Ghi chú", notes, { notes = it }, singleLine = false)
+        kind.metrics.forEach { metric ->
+            Field(metric.label, fields[metric.key].orEmpty(), { fields[metric.key] = it }, numeric = true)
+        }
+        TextButton(onClick = { details = !details }) {
+            Text(if (details) "Thu gọn thông tin" else "Ngày giờ và thông tin khác")
+        }
+        if (details) {
+            Field("Ngày giờ (YYYY-MM-DD HH:mm)", time, { time = it })
+            Options(source, listOf("Thủ công", "Thiết bị đo", "Ước tính"), { it }) { source = it }
+            Field("Tên lần đo", label, { label = it })
+            Field("Ghi chú", notes, { notes = it }, singleLine = false)
+        }
     }
 }

@@ -46,6 +46,7 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
     val plans = schedule.count { it.day in start.toEpochDay()..start.plusDays(6).toEpochDay() && it.status != Status.RESCHEDULED && !it.restDay }
     val totals = remember(week) { Analytics.summarize(week) }
     val names = remember(exercises) { exercises.associateBy { it.id } }
+    val settings by vm.settings.collectAsStateWithLifecycle()
     val weights = body.filter { it.metrics.containsKey("weight") }
     val latest = weights.firstOrNull()
     val records = remember(recent) { Analytics.records(recent).take(3) }
@@ -91,7 +92,7 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
                 last.firstOrNull()?.let { Hint("Gần nhất · ${it.session.title} · ${timeLabel(it.session.started)}") }
             }
         }
-        item {
+        if ("weight" in settings.trackedMetrics) item {
             Section("Cân nặng") {
                 if (latest == null) Hint("Chưa có số đo. Thêm cân nặng trong mục Tiến độ.")
                 else {
@@ -144,6 +145,7 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
                 Button(onClick = { editing = true }) { Text("Chỉnh sửa hồ sơ") }
             }
         }
+        item { BodyTrackingSettings(vm) }
         item {
             TextButton(onClick = library) { Text("Thư viện bài tập") }
             TextButton(onClick = settings) { Text("Cài đặt và sao lưu") }
