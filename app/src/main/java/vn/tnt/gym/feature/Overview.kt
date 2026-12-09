@@ -130,9 +130,7 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
 
 @Composable fun ProfileScreen(vm: GymViewModel, settings: () -> Unit, library: () -> Unit) {
     val profileFlow = remember(vm) { vm.repository.dao.profile() }
-    val goalsFlow = remember(vm) { vm.repository.dao.goals() }
     val profile by profileFlow.collectAsStateWithLifecycle(null)
-    val goals by goalsFlow.collectAsStateWithLifecycle(emptyList())
     var editing by remember { mutableStateOf(false) }
     Page("Cá nhân") {
         item {
@@ -140,10 +138,8 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
                 val value = profile
                 if (value == null) Hint("Thông tin hồ sơ là tùy chọn.")
                 else {
-                    if (value.goal.isNotBlank()) Text(value.goal)
-                    if (value.weekly != null) Hint("${value.weekly} buổi mỗi tuần")
                     if (value.height != null) Hint("Chiều cao ${num(value.height)} cm")
-                    if (value.targetWeight != null) Hint("Mục tiêu ${num(value.targetWeight)} kg")
+                    if (value.initialWeight != null) Hint("Cân nặng ban đầu ${num(value.initialWeight)} kg")
                 }
                 Button(onClick = { editing = true }) { Text("Chỉnh sửa hồ sơ") }
             }
@@ -151,11 +147,6 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
         item {
             TextButton(onClick = library) { Text("Thư viện bài tập") }
             TextButton(onClick = settings) { Text("Cài đặt và sao lưu") }
-        }
-        if (goals.isNotEmpty()) item { Text("Lịch sử mục tiêu", style = MaterialTheme.typography.titleLarge) }
-        items(goals, key = { it.id }) { goal ->
-            ListItem(headlineContent = { Text(goal.name.ifBlank { "Mục tiêu cân nặng" }) },
-                supportingContent = { Hint(timeLabel(goal.recorded) + (goal.weight?.let { " · ${num(it)} kg" } ?: "")) })
         }
     }
     if (editing) ProfileForm(vm, profile ?: Profile()) { editing = false }
@@ -165,15 +156,10 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
     var draft by remember { mutableStateOf(value) }
     var height by rememberSaveable { mutableStateOf(input(value.height)) }
     var initial by rememberSaveable { mutableStateOf(input(value.initialWeight)) }
-    var target by rememberSaveable { mutableStateOf(input(value.targetWeight)) }
-    var weekly by rememberSaveable { mutableStateOf(value.weekly?.toString().orEmpty()) }
-    var duration by rememberSaveable { mutableStateOf(value.duration?.toString().orEmpty()) }
-    val valid = listOf(height, initial, target).all { it.isBlank() || (it.decimal() ?: 0.0) > 0 } &&
-        (weekly.isBlank() || (weekly.whole() ?: 0) in 1..7) && (duration.isBlank() || (duration.whole() ?: 0) > 0) &&
+    val valid = listOf(height, initial).all { it.isBlank() || (it.decimal() ?: 0.0) > 0 } &&
         (draft.birth.isBlank() || draft.birth.day()?.let { !it.isAfter(today()) } == true)
-    DialogForm("Hồ sơ và mục tiêu", close, enabled = valid, save = {
-        vm.run { vm.repository.profile(draft.copy(height = height.decimal(), initialWeight = initial.decimal(),
-            targetWeight = target.decimal(), weekly = weekly.whole(), duration = duration.whole())) }
+    DialogForm("Hồ sơ cá nhân", close, enabled = valid, save = {
+        vm.run { vm.repository.profile(draft.copy(height = height.decimal(), initialWeight = initial.decimal())) }
         close()
     }) {
         Field("Tên hiển thị", draft.name, { draft = draft.copy(name = it) })
@@ -181,17 +167,6 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
         Field("Giới tính", draft.gender, { draft = draft.copy(gender = it) })
         Field("Chiều cao (cm)", height, { height = it }, numeric = true)
         Field("Cân nặng ban đầu (kg)", initial, { initial = it }, numeric = true)
-        Field("Cân nặng mục tiêu (kg)", target, { target = it }, numeric = true)
-        Field("Kinh nghiệm tập luyện", draft.experience, { draft = draft.copy(experience = it) })
-        Options("Chọn mục tiêu", listOf("Tăng cơ", "Giảm mỡ", "Tăng sức mạnh", "Duy trì thể trạng",
-            "Cải thiện vóc dáng", "Tăng sức bền"), { it }) { draft = draft.copy(goal = it) }
-        Field("Mục tiêu", draft.goal, { draft = draft.copy(goal = it) })
-        Field("Số buổi mỗi tuần", weekly, { weekly = it }, numeric = true)
-        Field("Thời lượng mỗi buổi (phút)", duration, { duration = it }, numeric = true)
-        Field("Thiết bị hiện có", draft.equipment, { draft = draft.copy(equipment = it) })
-        Field("Nhóm cơ ưu tiên", draft.muscles, { draft = draft.copy(muscles = it) })
-        Field("Ghi chú thể chất", draft.condition, { draft = draft.copy(condition = it) }, singleLine = false)
-        Field("Bài tập muốn hạn chế", draft.avoid, { draft = draft.copy(avoid = it) })
     }
 }
 

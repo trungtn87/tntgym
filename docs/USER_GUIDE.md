@@ -1,6 +1,6 @@
 # Hướng dẫn sử dụng
 
-1. Mở Cá nhân để nhập tên, mục tiêu, chỉ số ban đầu hoặc chọn giao diện.
+1. Mở Cá nhân để nhập thông tin cá nhân, chiều cao và cân nặng ban đầu hoặc chọn giao diện.
 2. Từ Lịch tập → Giáo án, mở giáo án mẫu hoặc tạo giáo án. Thêm mẫu buổi, bài tập, số set, khoảng rep và thời gian nghỉ.
 3. Chọn Lịch tập → Lên lịch để chọn một ngày hoặc dùng Lịch theo chu kỳ trong giáo án.
 4. Nhấn Tập ở một mục lịch hoặc bắt đầu buổi tự do từ Tập luyện. Thêm và đổi bài bằng thư viện. Nhập tạ và rep hoặc thời gian, quãng đường theo loại bài.

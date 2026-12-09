@@ -95,9 +95,7 @@ interface GymDao {
 
     @Query("SELECT * FROM user_profile WHERE id = 1") fun profile(): Flow<Profile?>
     @Query("SELECT * FROM user_profile WHERE id = 1") suspend fun profileNow(): Profile?
-    @Query("SELECT * FROM user_goals ORDER BY recorded DESC") fun goals(): Flow<List<Goal>>
     @Upsert suspend fun save(value: Profile)
-    @Insert suspend fun insert(value: Goal)
 
     @Query("SELECT * FROM journal WHERE type = :type ORDER BY recorded DESC LIMIT :limit")
     fun journal(type: String, limit: Int): Flow<List<Journal>>

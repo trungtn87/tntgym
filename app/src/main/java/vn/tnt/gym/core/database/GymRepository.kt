@@ -28,13 +28,7 @@ class GymRepository @Inject constructor(
         dao.seed(list)
     }
 
-    suspend fun profile(value: Profile) = db.withTransaction {
-        val old = dao.profileNow()
-        dao.save(value)
-        if ((old?.goal.orEmpty() != value.goal) || old?.targetWeight != value.targetWeight) {
-            dao.insert(Goal(recorded = System.currentTimeMillis(), name = value.goal, weight = value.targetWeight))
-        }
-    }
+    suspend fun profile(value: Profile) = dao.save(value)
 
     suspend fun program(value: Program) = db.withTransaction {
         if (value.active) dao.deactivatePrograms()

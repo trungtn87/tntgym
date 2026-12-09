@@ -189,7 +189,6 @@ private val body = JournalKind("Chỉ số cơ thể", "Số đo", listOf(
             Section("Theo dõi") {
                 Analytics.bmi(currentWeight, currentHeight)?.let { Hint("BMI · ${num(it)}") }
                 if (currentWeight != null) Hint("Cân nặng mới nhất · ${num(currentWeight)} kg")
-                profile?.targetWeight?.let { Hint("Mục tiêu · ${num(it)} kg") }
                 if (values.size > 1) TextButton(onClick = { compare = !compare }) { Text("So sánh hai lần đo") }
             }
         }
