@@ -53,6 +53,7 @@ import java.time.ZoneId
     var pick by rememberSaveable(session.id) { mutableStateOf<String?>(null) }
     var current by rememberSaveable(session.id) { mutableStateOf<String?>(null) }
     var advanced by rememberSaveable(session.id) { mutableStateOf(false) }
+    var showPlanNotes by rememberSaveable(session.id) { mutableStateOf(false) }
     val movements = detail.movements.sortedBy { it.movement.position }
     val movement = movements.firstOrNull { it.movement.id == current } ?: movements.firstOrNull()
     val pendingIds = movements.filter { !it.movement.skipped && (it.sets.isEmpty() || it.sets.any { s -> !s.completed }) }.map { it.movement.id }
@@ -82,6 +83,13 @@ import java.time.ZoneId
                     val planned = movements.sumOf { it.movement.plannedSets ?: it.sets.size }
                     if (planned > 0) LinearProgressIndicator(progress = { (summary.sets.toFloat() / planned).coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                    Hint("Điền kết quả thực tế rồi đánh dấu hoàn thành từng hiệp.")
+                }
+                if (session.planNotes.isNotBlank()) {
+                    TextButton(onClick = { showPlanNotes = !showPlanNotes }) {
+                        Text(if (showPlanNotes) "Thu gọn lưu ý" else "Xem lưu ý buổi tập")
+                    }
+                    if (showPlanNotes) Text(session.planNotes)
                 }
             }
         }
@@ -199,17 +207,44 @@ import java.time.ZoneId
 ) {
     val movement = entry.movement
     var editNotes by remember { mutableStateOf(false) }
+    var showInstructions by rememberSaveable(movement.id) { mutableStateOf(false) }
     var last by remember(movement.id) { mutableStateOf<WorkoutSet?>(null) }
     val convention = entry.sets.firstOrNull()?.perHand ?: false
-    LaunchedEffect(movement.id, movement.exerciseId, convention) {
-        last = vm.repository.dao.lastSet(movement.exerciseId, movement.measure, movement.equipment, convention, movement.sessionId)
+    LaunchedEffect(movement.id, movement.exerciseId, convention, movement.perSide) {
+        last = vm.repository.dao.lastSet(movement.exerciseId, movement.measure, movement.equipment, convention,
+            movement.sessionId, perSide = movement.perSide)
     }
     Section(movement.name) {
         Hint("${movement.muscle} · ${movement.equipment} · ${movement.measure.label}")
+        val target = buildList {
+            movement.plannedSets?.let { add("$it hiệp") }
+            when (movement.measure) {
+                Measure.TIME, Measure.CARDIO -> {
+                    movement.targetSeconds?.let { seconds ->
+                        val value = if (seconds % 60 == 0) "${seconds / 60} phút" else "$seconds giây"
+                        add(value + if (movement.perSide) " mỗi bên" else "/hiệp")
+                    }
+                    movement.targetDistanceKm?.let { add("${num(it)} km" + if (movement.perSide) " mỗi bên" else "/hiệp") }
+                }
+                else -> movement.targetMin?.let { min ->
+                    val max = movement.targetMax ?: min
+                    add((if (min == max) "$min" else "$min–$max") + " lần" + if (movement.perSide) " mỗi bên" else "/hiệp")
+                }
+            }
+            if (movement.restSeconds > 0) add("Nghỉ ${movement.restSeconds} giây")
+        }.joinToString(" · ")
+        if (target.isNotBlank()) Hint("Mục tiêu · $target")
+        if (movement.instructions.isNotBlank()) {
+            TextButton(onClick = { showInstructions = !showInstructions }) {
+                Text(if (showInstructions) "Thu gọn cách tập" else "Xem cách tập")
+            }
+            if (showInstructions) Text(movement.instructions)
+        }
         if (movement.group != null) Hint("Superset ${movement.group}")
         last?.let { previous ->
             Hint("Lần trước · " + listOfNotNull(previous.load?.let { "${num(it)} kg" }, previous.reps?.let { "$it rep" },
-                previous.seconds?.let { "$it giây" }, previous.distanceKm?.let { "${num(it)} km" }).joinToString(" · "))
+                previous.seconds?.let { "$it giây" }, previous.distanceKm?.let { "${num(it)} km" }).joinToString(" · ") +
+                if (movement.perSide) " mỗi bên" else "")
         }
         VideoLink(movement.video)
         if (movement.notes.isNotBlank()) Text(movement.notes)
@@ -266,7 +301,7 @@ import java.time.ZoneId
                     }
                     NumericEdit(label, input(set.load), !set.completed, Modifier.weight(1f)) { value -> edit { it.copy(load = value) } }
                 }
-                NumericEdit("Rep", set.reps?.toString().orEmpty(), !set.completed, Modifier.weight(1f), integer = true) { value ->
+                NumericEdit(if (movement.perSide) "Lần mỗi bên" else "Rep", set.reps?.toString().orEmpty(), !set.completed, Modifier.weight(1f), integer = true) { value ->
                     edit { it.copy(reps = value?.toInt()) }
                 }
             }
@@ -279,10 +314,10 @@ import java.time.ZoneId
         }
         Measure.TIME, Measure.CARDIO -> {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NumericEdit("Giây", set.seconds?.toString().orEmpty(), !set.completed, Modifier.weight(1f), integer = true) { value ->
+                NumericEdit(if (movement.perSide) "Giây mỗi bên" else "Giây", set.seconds?.toString().orEmpty(), !set.completed, Modifier.weight(1f), integer = true) { value ->
                     edit { it.copy(seconds = value?.toInt()) }
                 }
-                if (movement.measure == Measure.CARDIO) NumericEdit("Quãng đường (km)", input(set.distanceKm), !set.completed,
+                if (movement.measure == Measure.CARDIO) NumericEdit(if (movement.perSide) "Km mỗi bên" else "Quãng đường (km)", input(set.distanceKm), !set.completed,
                     Modifier.weight(1f)) { value -> edit { it.copy(distanceKm = value) } }
             }
             if (movement.measure == Measure.CARDIO && advanced) {

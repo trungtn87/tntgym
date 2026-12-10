@@ -75,8 +75,12 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
                 if (training.isNotEmpty()) {
                     Hint(training.map { it.muscle }.distinct().joinToString(" · "))
                     training.forEach { Text(it.name) }
-                    Hint("${plan.items.sumOf { it.count }} set · Khoảng ${plan.items.sumOf { it.count * (it.restSeconds + 40) } / 60} phút")
+                    val minutes = plan.estimatedMinutes ?: ((plan.items.sumOf {
+                        it.count * (it.seconds ?: 40) * (if (it.perSide) 2 else 1) + (it.count - 1).coerceAtLeast(0) * it.restSeconds
+                    } + 59) / 60)
+                    Hint("${plan.items.sumOf { it.count }} hiệp · Khoảng $minutes phút")
                 }
+                if (plan.notes.isNotBlank()) Hint(plan.notes.take(180) + if (plan.notes.length > 180) "…" else "")
                 Button(onClick = {
                     if (plan.status == Status.IN_PROGRESS) workout()
                     else vm.run { vm.repository.start(plan.title, plan.items, plan.id); workout() }

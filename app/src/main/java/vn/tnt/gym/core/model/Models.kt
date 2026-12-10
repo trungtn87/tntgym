@@ -62,10 +62,28 @@ data class Prescription(
     val notes: String = "",
     val group: String? = null,
     val perHand: Boolean = false,
-    val rpe: Double? = null
+    val rpe: Double? = null,
+    val seconds: Int? = null,
+    val distanceKm: Double? = null,
+    val perSide: Boolean = false
 )
 
-@Serializable data class Template(val id: String = newId(), val name: String, val items: List<Prescription>)
+@Serializable data class Template(
+    val id: String = newId(),
+    val name: String,
+    val items: List<Prescription>,
+    val notes: String = "",
+    val estimatedMinutes: Int? = null
+)
+
+/** Day 1 is the selected cycle start day, not a hard-coded weekday. */
+@Serializable data class CycleDay(
+    val week: Int,
+    val day: Int,
+    val templateId: String? = null,
+    val restDay: Boolean = false,
+    val title: String = ""
+)
 
 @Serializable
 @Entity(tableName = "training_programs")
@@ -77,7 +95,11 @@ data class Program(
     val weeks: Int = 4,
     val templates: List<Template> = emptyList(),
     val active: Boolean = false,
-    val archived: Boolean = false
+    val archived: Boolean = false,
+    @ColumnInfo(defaultValue = "''") val notes: String = "",
+    val sourceId: String? = null,
+    val sourceRevision: Int? = null,
+    @ColumnInfo(defaultValue = "'[]'") val cycle: List<CycleDay> = emptyList()
 )
 
 @Serializable
@@ -91,7 +113,9 @@ data class Schedule(
     val status: Status = Status.PLANNED,
     val previousId: String? = null,
     val programId: String? = null,
-    @ColumnInfo(defaultValue = "0") val restDay: Boolean = false
+    @ColumnInfo(defaultValue = "0") val restDay: Boolean = false,
+    @ColumnInfo(defaultValue = "''") val notes: String = "",
+    val estimatedMinutes: Int? = null
 )
 
 @Serializable
@@ -108,7 +132,8 @@ data class Session(
     val activeSlot: Int? = 1,
     val notes: String = "",
     val rpe: Double? = null,
-    val timer: RestTimer? = null
+    val timer: RestTimer? = null,
+    @ColumnInfo(defaultValue = "''") val planNotes: String = ""
 )
 
 @Serializable data class RestTimer(
@@ -140,7 +165,11 @@ data class SessionExercise(
     val plannedSets: Int? = null,
     val notes: String = "",
     val group: String? = null,
-    val skipped: Boolean = false
+    val skipped: Boolean = false,
+    val targetSeconds: Int? = null,
+    val targetDistanceKm: Double? = null,
+    @ColumnInfo(defaultValue = "0") val perSide: Boolean = false,
+    @ColumnInfo(defaultValue = "''") val instructions: String = ""
 )
 
 @Serializable

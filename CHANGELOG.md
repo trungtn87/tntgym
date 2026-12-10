@@ -1,5 +1,13 @@
 # Changelog
 
+## Chưa phát hành — Giáo án theo tệp
+
+- Nhập/xuất giáo án JSON có phiên bản, xem trước từng tuần, chọn ngày bắt đầu và báo ngày trùng lịch.
+- Lịch và chỉ định được khai báo trong tệp, hỗ trợ tuần tăng dần, ngày nghỉ, giây/phút, quãng đường và số lần mỗi bên.
+- Thay danh sách mẫu cố định bằng luồng nhập hoặc tự tạo; giáo án đang lưu vẫn dùng được.
+- Nhập bổ sung trong giao dịch, giữ lịch sử/hồ sơ và bản chụp hướng dẫn của buổi đã tập; chặn nhập trùng cùng phiên bản/ngày bắt đầu.
+- AutoMigration Room 3 → 4; mục tiêu thời gian không bị kết quả lần trước ghi đè; thêm schema và ví dụ để tạo chu kỳ mới không phải sửa app.
+
 ## 0.1.2
 
 - Thêm biểu đồ ngày tập và cột theo tuần, sơ đồ đau cơ trước/sau và khẩu phần cho món đã lưu.

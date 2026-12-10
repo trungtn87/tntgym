@@ -12,9 +12,9 @@ object Analytics {
         return set.load?.times(if (set.perHand) 2 else 1)
     }
 
-    fun volume(set: WorkoutSet, measure: Measure, warmup: Boolean = false): Double? {
+    fun volume(set: WorkoutSet, measure: Measure, warmup: Boolean = false, perSide: Boolean = false): Double? {
         if ((set.kind == SetKind.WARMUP) != warmup) return null
-        return externalLoad(set, measure)?.times(set.reps ?: return null)
+        return externalLoad(set, measure)?.times(set.reps ?: return null)?.times(if (perSide) 2 else 1)
     }
 
     fun epley(load: Double, reps: Int): Double? = when {
@@ -32,8 +32,8 @@ object Analytics {
         val sets = sessions.flatMap(::performed)
         return Summary(
             sessions.size, sessions.count { it.session.status == Status.COMPLETED }, sets.size,
-            sets.sumOf { it.second.reps ?: 0 },
-            sets.mapNotNull { (exercise, set) -> volume(set, exercise.measure) }.sum(),
+            sets.sumOf { (movement, set) -> (set.reps ?: 0) * if (movement.perSide) 2 else 1 },
+            sets.mapNotNull { (exercise, set) -> volume(set, exercise.measure, perSide = exercise.perSide) }.sum(),
             sessions.sumOf { (it.session.ended ?: it.session.started) - it.session.started }.coerceAtLeast(0),
             sets.filter { it.second.kind != SetKind.WARMUP }.groupingBy { it.first.muscle }.eachCount()
         )
@@ -41,7 +41,8 @@ object Analytics {
 
     fun equivalent(first: SessionDetail, second: SessionDetail): Boolean {
         fun layout(detail: SessionDetail) = detail.movements.sortedBy { it.movement.position }.map {
-            with(it.movement) { listOf(exerciseId, measure, equipment, targetMin, targetMax, plannedSets) }
+            with(it.movement) { listOf(exerciseId, measure, equipment, targetMin, targetMax, plannedSets,
+                targetSeconds, targetDistanceKm, perSide) }
         }
         val expected = layout(first)
         return expected.isNotEmpty() && expected == layout(second)
@@ -53,10 +54,12 @@ object Analytics {
                 Result(movement, set, session.session.ended ?: session.session.started, session.session.id)
             }
         }
-        return entries.groupBy { listOf(it.movement.exerciseId, it.movement.measure, it.movement.equipment, it.set.perHand) }
+        return entries.groupBy { listOf(it.movement.exerciseId, it.movement.measure, it.movement.equipment,
+            it.set.perHand, it.movement.perSide) }
             .values.flatMap { group ->
                 val first = group.first().movement
-                val comparisonId = listOf(first.exerciseId, first.measure.name, first.equipment, group.first().set.perHand).joinToString("|")
+                val comparisonId = listOf(first.exerciseId, first.measure.name, first.equipment,
+                    group.first().set.perHand, first.perSide).joinToString("|")
                 fun record(label: String, score: (Result) -> Double?): Record? =
                     group.mapNotNull { result -> score(result)?.let { Record(first.name, label, it, result.at, comparisonId) } }
                         .maxWithOrNull(compareBy<Record> { it.value }.thenBy { -it.at })
@@ -64,18 +67,23 @@ object Analytics {
                     .groupBy { externalLoad(it.set, it.movement.measure) }
                     .mapNotNull { (load, entries) ->
                         val best = entries.maxWithOrNull(compareBy<Result> { it.set.reps }.thenBy { -it.at })
-                        best?.let { Record(first.name, "Rep tại $load kg", checkNotNull(it.set.reps).toDouble(), it.at, comparisonId) }
+                        best?.let { Record(first.name, (if (first.perSide) "Lần mỗi bên" else "Rep") + " tại $load kg",
+                            checkNotNull(it.set.reps).toDouble(), it.at, comparisonId) }
                     }
                 val sessionVolume = group.groupBy(Result::sessionId).values.mapNotNull { entries ->
-                    val volumes = entries.mapNotNull { volume(it.set, it.movement.measure) }
+                    val volumes = entries.mapNotNull { volume(it.set, it.movement.measure, perSide = it.movement.perSide) }
                     if (volumes.isEmpty()) null else Record(first.name, "Volume buổi (kg·rep)", volumes.sum(), entries.first().at, comparisonId)
                 }.maxWithOrNull(compareBy<Record> { it.value }.thenBy { -it.at })
                 listOfNotNull(
                     record("Tạ (kg)") { externalLoad(it.set, it.movement.measure) },
                     record("1RM ước tính (kg)") { externalLoad(it.set, it.movement.measure)?.let { load -> epley(load, it.set.reps ?: 0) } },
-                    record("Volume set (kg·rep)") { volume(it.set, it.movement.measure) },
-                    record("Quãng đường (km)") { it.set.distanceKm?.takeIf { _ -> it.movement.measure == Measure.CARDIO } },
-                    record("Thời gian (giây)") { it.set.seconds?.toDouble()?.takeIf { _ -> it.movement.measure == Measure.TIME } },
+                    record("Volume set (kg·rep)") { volume(it.set, it.movement.measure, perSide = it.movement.perSide) },
+                    record(if (first.perSide) "Quãng đường mỗi bên (km)" else "Quãng đường (km)") {
+                        it.set.distanceKm?.takeIf { _ -> it.movement.measure == Measure.CARDIO }
+                    },
+                    record(if (first.perSide) "Thời gian mỗi bên (giây)" else "Thời gian (giây)") {
+                        it.set.seconds?.toDouble()?.takeIf { _ -> it.movement.measure == Measure.TIME }
+                    },
                     sessionVolume
                 ) + repsAtLoad
             }.sortedByDescending { it.at }

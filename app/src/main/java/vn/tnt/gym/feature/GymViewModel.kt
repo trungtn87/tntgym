@@ -14,6 +14,7 @@ import vn.tnt.gym.core.backup.Backups
 import vn.tnt.gym.core.database.*
 import vn.tnt.gym.core.model.RestTimer
 import vn.tnt.gym.core.model.newId
+import vn.tnt.gym.core.program.ProgramFiles
 import javax.inject.Inject
 
 @HiltViewModel
@@ -22,7 +23,8 @@ class GymViewModel @Inject constructor(
     val repository: GymRepository,
     val preferences: PreferencesStore,
     val health: vn.tnt.gym.core.health.HealthImport,
-    val backups: Backups
+    val backups: Backups,
+    val programFiles: ProgramFiles
 ) : ViewModel() {
     val settings = preferences.values.stateIn(viewModelScope, SharingStarted.Eagerly, GymPreferences())
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
