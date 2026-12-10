@@ -20,6 +20,8 @@ class Columns {
     @TypeConverter fun decodeItems(value: String): List<Prescription> = Json.decodeFromString(value)
     @TypeConverter fun encodeTemplates(value: List<Template>): String = Json.encodeToString(value)
     @TypeConverter fun decodeTemplates(value: String): List<Template> = Json.decodeFromString(value)
+    @TypeConverter fun encodeCycle(value: List<CycleDay>): String = Json.encodeToString(value)
+    @TypeConverter fun decodeCycle(value: String): List<CycleDay> = Json.decodeFromString(value)
     @TypeConverter fun encodeTimer(value: RestTimer?): String? = value?.let { Json.encodeToString(it) }
     @TypeConverter fun decodeTimer(value: String?): RestTimer? = value?.let { Json.decodeFromString(it) }
     @TypeConverter fun encodeMetrics(value: Map<String, Double>): String = Json.encodeToString(value)
@@ -71,10 +73,11 @@ interface GymDao {
         JOIN workout_sessions w ON w.id = e.sessionId
         WHERE e.exerciseId = :exerciseId AND e.measure = :measure AND e.equipment = :equipment
           AND w.ended IS NOT NULL AND e.skipped = 0 AND s.completed = 1 AND s.kind != 'WARMUP'
-          AND s.perHand = :perHand AND (:exclude IS NULL OR w.id != :exclude)
+          AND s.perHand = :perHand AND e.perSide = :perSide AND (:exclude IS NULL OR w.id != :exclude)
         ORDER BY w.ended DESC, s.position LIMIT 1
     """)
-    suspend fun lastSet(exerciseId: String, measure: Measure, equipment: String, perHand: Boolean, exclude: String? = null): WorkoutSet?
+    suspend fun lastSet(exerciseId: String, measure: Measure, equipment: String, perHand: Boolean,
+                        exclude: String? = null, perSide: Boolean = false): WorkoutSet?
     @Insert suspend fun insert(value: Session)
     @Update suspend fun update(value: Session)
     @Delete suspend fun delete(value: Session)
@@ -158,8 +161,8 @@ interface GymDao {
 @Database(
     entities = [Exercise::class, Program::class, Schedule::class, Session::class, SessionExercise::class,
         WorkoutSet::class, Profile::class, Goal::class, Journal::class, ProgressPhoto::class, Ride::class, RidePoint::class],
-    autoMigrations = [AutoMigration(from = 2, to = 3)],
-    version = 3
+    autoMigrations = [AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
+    version = 4
 )
 @TypeConverters(Columns::class)
 abstract class GymDatabase : RoomDatabase() {

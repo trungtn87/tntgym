@@ -42,7 +42,8 @@ import vn.tnt.gym.core.model.*
             detail.movements.filter { entry ->
                 val mv = entry.movement
                 mv.exerciseId == selected?.exerciseId && mv.measure == Measure.LOAD && !mv.skipped &&
-                    mv.equipment == exercise?.equipment && mv.targetMin == selected?.minReps && mv.targetMax == selected?.maxReps
+                    mv.equipment == exercise?.equipment && mv.targetMin == selected?.minReps && mv.targetMax == selected?.maxReps &&
+                    mv.perSide == selected?.perSide
             }.singleOrNull()?.let { detail.session.started to it.sets.sortedBy { s -> s.position } }
         }
     }

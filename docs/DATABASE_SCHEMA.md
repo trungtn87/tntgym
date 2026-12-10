@@ -1,6 +1,6 @@
 # Cơ sở dữ liệu
 
-Room schema 1 và 2 được xuất vào `app/schemas/`. ID là UUID hoặc mã ổn định của danh mục và nguồn nhập. Thời điểm lưu bằng epoch mili giây. Ngày lịch lưu epoch day và giờ là số phút kể từ 00:00 giờ địa phương. Session lưu múi giờ lúc bắt đầu.
+Room schema 1–4 được xuất vào `app/schemas/`. ID là UUID hoặc mã ổn định của danh mục và nguồn nhập. Thời điểm lưu bằng epoch mili giây. Ngày lịch lưu epoch day và giờ là số phút kể từ 00:00 giờ địa phương. Session lưu múi giờ lúc bắt đầu.
 
 | Bảng | Dữ liệu |
 |---|---|
@@ -18,3 +18,7 @@ Các danh sách mẫu buổi, chỉ định set và trường nhật ký thay đ
 Giữ bài tập đã ẩn để tham chiếu seed và giáo án cũ. Xóa session cascade xuống bản chụp bài và set. Thống kê và kỷ lục tính từ dữ liệu gốc. Các chỉ số số thực dùng Double theo kg, cm, km, kcal và đơn vị hiển thị. Trường thiếu giữ null hoặc vắng trong map.
 
 Migration 1 → 2 thêm trường `restDay` với giá trị mặc định false cho mọi lịch cũ. Bài kiểm thử Room mở schema 1, thêm một lịch, chạy migration và đối chiếu nội dung trên schema 2.
+
+AutoMigration 2 → 3 thêm dữ liệu chuyến xe. AutoMigration 3 → 4 bổ sung `notes`, `sourceId`, `sourceRevision`, `cycle` cho giáo án; `notes`/`estimatedMinutes` cho lịch; `planNotes` cho buổi thực tế; mục tiêu thời gian/quãng đường, quy ước mỗi bên và hướng dẫn chụp tại lúc bắt đầu cho bài trong buổi. Trường chuỗi mặc định rỗng, `cycle` mặc định `[]`, `perSide` mặc định false và các mục tiêu mới có thể null, giữ nguyên ý nghĩa dữ liệu cũ.
+
+`Template` và `Prescription` tiếp tục mã hóa trong cột JSON với trường mới có giá trị mặc định, nên giáo án/sao lưu cũ vẫn giải mã được. Lịch chu kỳ có ID ổn định theo giáo án, ngày bắt đầu và tuần/ngày; tạo lại không nhân bản buổi đã dời hoặc hoàn tất. Kiểm thử thiết bị mở schema 3 có dữ liệu và xác nhận sau khi nâng schema 4.

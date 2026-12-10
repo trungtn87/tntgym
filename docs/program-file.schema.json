@@ -1,0 +1,418 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/trungtn87/tntgym/blob/main/docs/program-file.schema.json",
+  "title": "TNT Gym portable training program v1",
+  "description": "Structural validation. TNT Gym additionally validates unique IDs, references, ranges by measurement type and relative cycle dates.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "schemaVersion",
+    "id",
+    "program",
+    "exercises"
+  ],
+  "properties": {
+    "format": {
+      "const": "tntgym.program"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "id": {
+      "$ref": "#/$defs/id"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000,
+      "default": 1
+    },
+    "program": {
+      "$ref": "#/$defs/programContent"
+    },
+    "exercises": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 500,
+      "items": {
+        "$ref": "#/$defs/exercise"
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$"
+    },
+    "exercise": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "muscle",
+        "equipment"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "english": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "muscle": {
+          "type": "string",
+          "maxLength": 120,
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "equipment": {
+          "type": "string",
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "measure": {
+          "enum": [
+            "LOAD",
+            "BODY",
+            "LOADED_BODY",
+            "ASSISTED",
+            "TIME",
+            "CARDIO"
+          ],
+          "default": "LOAD"
+        },
+        "instructions": {
+          "type": "string",
+          "maxLength": 20000
+        },
+        "video": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 20000
+        },
+        "favorite": {
+          "type": "boolean",
+          "default": false
+        },
+        "archived": {
+          "type": "boolean",
+          "default": false
+        },
+        "seedVersion": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "aliases": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "secondary": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "pattern": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "difficulty": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "breathing": {
+          "type": "string",
+          "maxLength": 20000
+        },
+        "mistakes": {
+          "type": "string",
+          "maxLength": 20000
+        },
+        "safety": {
+          "type": "string",
+          "maxLength": 20000
+        },
+        "source": {
+          "type": "string",
+          "maxLength": 4000
+        }
+      }
+    },
+    "prescription": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "exerciseId"
+      ],
+      "properties": {
+        "exerciseId": {
+          "$ref": "#/$defs/id"
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30,
+          "default": 3
+        },
+        "minReps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000,
+          "default": 8
+        },
+        "maxReps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000,
+          "default": 12
+        },
+        "load": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 2000
+        },
+        "restSeconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1800,
+          "default": 90
+        },
+        "kind": {
+          "enum": [
+            "WARMUP",
+            "WORK",
+            "DROP",
+            "FAILURE",
+            "BACKOFF",
+            "SUPERSET",
+            "BODY",
+            "TIMED"
+          ],
+          "default": "WORK"
+        },
+        "rir": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 10
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 10000
+        },
+        "group": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 120
+        },
+        "perHand": {
+          "type": "boolean",
+          "default": false
+        },
+        "rpe": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 10
+        },
+        "seconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 86400
+        },
+        "distanceKm": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "exclusiveMinimum": 0,
+          "maximum": 2000
+        },
+        "perSide": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "template": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "items"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/prescription"
+          }
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 20000
+        },
+        "estimatedMinutes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 1440
+        }
+      }
+    },
+    "cycleDay": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "week",
+        "day"
+      ],
+      "properties": {
+        "week": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 52
+        },
+        "day": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 7
+        },
+        "templateId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "restDay": {
+          "type": "boolean",
+          "default": false
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 160
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "restDay"
+            ],
+            "properties": {
+              "restDay": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "templateId": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "required": [
+              "templateId"
+            ],
+            "properties": {
+              "templateId": {
+                "$ref": "#/$defs/id"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "programContent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "templates"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "goal": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "weeks": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 52,
+          "default": 4
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 20000
+        },
+        "templates": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/template"
+          }
+        },
+        "cycle": {
+          "type": "array",
+          "maxItems": 364,
+          "items": {
+            "$ref": "#/$defs/cycleDay"
+          },
+          "default": []
+        }
+      }
+    }
+  }
+}

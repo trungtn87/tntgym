@@ -1,0 +1,106 @@
+{
+  "format": "tntgym.program",
+  "schemaVersion": 1,
+  "id": "example-progressive-cycle",
+  "revision": 1,
+  "program": {
+    "name": "Mẫu chu kỳ thay đổi theo tuần",
+    "goal": "Minh họa định dạng, chỉnh khối lượng theo người tập",
+    "weeks": 2,
+    "notes": "Ngày 1 là ngày bắt đầu bạn chọn. Các ngày không khai báo sẽ không tạo mục lịch.",
+    "templates": [
+      {
+        "id": "week-one",
+        "name": "Làm quen",
+        "estimatedMinutes": 15,
+        "items": [
+          {
+            "exerciseId": "example-squat",
+            "count": 1,
+            "minReps": 6,
+            "maxReps": 8,
+            "kind": "BODY",
+            "restSeconds": 60,
+            "rir": 3
+          }
+        ]
+      },
+      {
+        "id": "week-two",
+        "name": "Tăng dần nếu hồi phục tốt",
+        "estimatedMinutes": 20,
+        "items": [
+          {
+            "exerciseId": "example-squat",
+            "count": 2,
+            "minReps": 8,
+            "maxReps": 10,
+            "kind": "BODY",
+            "restSeconds": 75,
+            "rir": 3
+          }
+        ]
+      },
+      {
+        "id": "cardio",
+        "name": "Vận động vừa sức",
+        "estimatedMinutes": 20,
+        "items": [
+          {
+            "exerciseId": "example-march",
+            "count": 1,
+            "seconds": 1200,
+            "kind": "TIMED",
+            "restSeconds": 0
+          }
+        ]
+      }
+    ],
+    "cycle": [
+      {
+        "week": 1,
+        "day": 1,
+        "templateId": "week-one"
+      },
+      {
+        "week": 1,
+        "day": 2,
+        "restDay": true,
+        "title": "Nghỉ phục hồi"
+      },
+      {
+        "week": 1,
+        "day": 3,
+        "templateId": "cardio"
+      },
+      {
+        "week": 2,
+        "day": 1,
+        "templateId": "week-two"
+      },
+      {
+        "week": 2,
+        "day": 3,
+        "templateId": "cardio"
+      }
+    ]
+  },
+  "exercises": [
+    {
+      "id": "example-squat",
+      "name": "Đứng lên ngồi xuống ghế",
+      "muscle": "Chân và mông",
+      "equipment": "Ghế chắc",
+      "measure": "BODY",
+      "instructions": "Kê ghế chắc sát tường. Đứng lên và ngồi xuống chậm, trong biên độ dễ chịu."
+    },
+    {
+      "id": "example-march",
+      "name": "Đi bộ tại chỗ",
+      "muscle": "Toàn thân",
+      "equipment": "Tay không",
+      "measure": "TIME",
+      "instructions": "Đi tại chỗ ở nhịp vừa sức; chia ngắn hoặc nghỉ khi cần."
+    }
+  ]
+}
