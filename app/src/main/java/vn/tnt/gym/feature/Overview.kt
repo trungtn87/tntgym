@@ -1,5 +1,8 @@
 package vn.tnt.gym.feature
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
 import android.Manifest
@@ -57,31 +60,17 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
     val records = remember(recent) { Analytics.records(recent).take(3) }
 
     Page("Tổng quan") {
-        item { Text("TNT Gym", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium) }
-        rides.lastOrNull()?.let { ride ->
-            item(key = "ride-${ride.id}") {
-                val points by remember(dao, ride.id) { dao.route(ride.id) }.collectAsStateWithLifecycle(emptyList())
-                Section("Đạp xe ngoài trời") {
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Hint("Hôm nay · ${timeLabel(ride.started).substringAfter(" · ")}")
-                            Text("${num(ride.metres / 1000)} km", style = MaterialTheme.typography.headlineLarge)
-                        }
-                        RouteThumbnail(points)
-                    }
-                    TextButton(onClick = { cycling(ride.id) }) { Text("Xem chuyến đạp") }
-                }
-            }
-        }
         if (current.isEmpty()) item {
-            Section("Hôm nay") {
-                Hint("Chưa có buổi tập chờ thực hiện.")
-                Button(onClick = workout, modifier = Modifier.fillMaxWidth()) { Text("Mở màn hình tập luyện") }
+            val title = if (schedule.none { it.day == day.toEpochDay() && it.status != Status.RESCHEDULED }) {
+                "Hôm nay chưa có lịch tập"
+            } else "Hôm nay không còn buổi chờ tập"
+            TrainingPanel("TNT Gym · ${dayLabel(day.toEpochDay())}", title) {
+                Button(onClick = workout, modifier = Modifier.fillMaxWidth()) { Text("Mở tập luyện") }
                 TextButton(onClick = calendar) { Text("Xem lịch tập") }
             }
         }
         items(current, key = { it.id }) { plan ->
-            Section(plan.title) {
+            TrainingPanel("Hôm nay · ${dayLabel(day.toEpochDay())}", plan.title) {
                 val training = plan.items.mapNotNull { names[it.exerciseId] }
                 if (training.isNotEmpty()) {
                     Hint(training.map { it.muscle }.distinct().joinToString(" · "))
@@ -99,17 +88,48 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
         }
         item {
             Section("Tuần này") {
-                Text("${totals.complete} hoàn thành · $plans theo lịch", style = MaterialTheme.typography.headlineSmall)
-                Hint("${duration(totals.millis)} · ${totals.sets} set · ${num(totals.volume)} kg·rep")
-                val startDay = today().minusDays(6)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Metric("${totals.complete}", "Hoàn thành", Modifier.weight(1f))
+                    Metric("$plans", "Theo lịch", Modifier.weight(1f))
+                    Metric("${totals.sets}", "Set đã tập", Modifier.weight(1f))
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     repeat(7) { i ->
-                        val day = startDay.plusDays(i.toLong())
-                        val trained = recent.any { it.session.started in day.millis() until day.plusDays(1).millis() }
-                        Text(day.dayOfMonth.toString() + if (trained) "•" else "")
+                        val date = start.plusDays(i.toLong())
+                        val trained = week.any { it.session.started in date.millis() until date.plusDays(1).millis() }
+                        val label = if (i == 6) "CN" else "T${i + 2}"
+                        val colors = MaterialTheme.colorScheme
+                        Column(Modifier.weight(1f).clearAndSetSemantics {
+                            contentDescription = "${dayLabel(date.toEpochDay())}, " + if (trained) "đã tập" else "chưa ghi buổi tập"
+                        }, horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                            Text(label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                            Surface(shape = MaterialTheme.shapes.small,
+                                color = if (trained) colors.primaryContainer else colors.surface,
+                                border = if (date == day) BorderStroke(1.dp, colors.primary) else null) {
+                                Text(if (trained) "${date.dayOfMonth}•" else "${date.dayOfMonth}",
+                                    Modifier.padding(horizontal = 4.dp, vertical = 3.dp), style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
                     }
                 }
+                Hint("${duration(totals.millis)} · ${num(totals.volume)} kg·rep")
                 last.firstOrNull()?.let { Hint("Gần nhất · ${it.session.title} · ${timeLabel(it.session.started)}") }
+            }
+        }
+        rides.lastOrNull()?.let { ride ->
+            item(key = "ride-${ride.id}") {
+                val points by remember(dao, ride.id) { dao.route(ride.id) }.collectAsStateWithLifecycle(emptyList())
+                Section("Đạp xe ngoài trời") {
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Hint("Hôm nay · ${timeLabel(ride.started).substringAfter(" · ")}")
+                            Text("${num(ride.metres / 1000)} km", style = MaterialTheme.typography.headlineLarge)
+                        }
+                        RouteThumbnail(points)
+                    }
+                    TextButton(onClick = { cycling(ride.id) }) { Text("Xem chuyến đạp") }
+                }
             }
         }
         if ("weight" in settings.trackedMetrics) item {
@@ -170,6 +190,13 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
     }
 }
 
+@Composable private fun Metric(value: String, label: String, modifier: Modifier) {
+    Column(modifier) {
+        Text(value, style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
+        Hint(label)
+    }
+}
+
 @Composable fun ProfileScreen(vm: GymViewModel, settings: () -> Unit, library: () -> Unit) {
     val context = LocalContext.current
     val profileFlow = remember(vm) { vm.repository.dao.profile() }
@@ -188,17 +215,15 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
             }
         }
         item {
-            Section("Báo thức") {
-                OutlinedButton(onClick = { context.startActivity(Intent(context, vn.tnt.gym.feature.alarm.MorningActivity::class.java)) }) {
-                    Text("Giờ và nhiệm vụ buổi sáng")
+            Section("Quản lý cá nhân") {
+                DestinationRow("Cài đặt và sao lưu", settings)
+                DestinationRow("Báo thức buổi sáng") {
+                    context.startActivity(Intent(context, vn.tnt.gym.feature.alarm.MorningActivity::class.java))
                 }
+                DestinationRow("Thư viện bài tập", library)
             }
         }
         item { BodyTrackingSettings(vm) }
-        item {
-            TextButton(onClick = library) { Text("Thư viện bài tập") }
-            TextButton(onClick = settings) { Text("Cài đặt và sao lưu") }
-        }
     }
     if (editing) ProfileForm(vm, profile ?: Profile()) { editing = false }
 }
@@ -258,8 +283,7 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
             operation = "restore"
         }
     }
-    Page("Cài đặt") {
-        item { TextButton(onClick = back) { Text("Quay lại") } }
+    Page("Cài đặt", back = back) {
         item {
             Section("Giao diện") {
                 Options(settings.theme.label, ThemeMode.entries, ThemeMode::label) { value -> vm.run { vm.preferences.theme(value) } }
@@ -267,28 +291,19 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
         }
         item {
             Section("Đồng hồ nghỉ") {
-                Row {
-                    Text("Tự bắt đầu sau khi hoàn thành set", Modifier.weight(1f).padding(top = 12.dp))
-                    Switch(settings.autoRest, { vm.run { vm.preferences.autoRest(it) } })
-                }
-                Row {
-                    Text("Thông báo khi hết giờ nghỉ", Modifier.weight(1f).padding(top = 12.dp))
-                    Switch(settings.restAlerts, { value ->
-                        if (value && Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        else vm.run { vm.preferences.restAlerts(value) }
-                    })
+                SwitchRow("Tự bắt đầu sau khi hoàn thành set", settings.autoRest) { vm.run { vm.preferences.autoRest(it) } }
+                SwitchRow("Thông báo khi hết giờ nghỉ", settings.restAlerts) { value ->
+                    if (value && Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    else vm.run { vm.preferences.restAlerts(value) }
                 }
             }
         }
         item {
             Section("Riêng tư") {
-                Row {
-                    Text("Khóa nhật ký hình thể", Modifier.weight(1f).padding(top = 12.dp))
-                    Switch(settings.lockPhotos, { enabled ->
-                        val secure = context.getSystemService(android.app.KeyguardManager::class.java).isDeviceSecure
-                        if (enabled && !secure) vm.notify("Thiết lập khóa màn hình trước khi bật bảo vệ.")
-                        else vm.run { vm.preferences.lockPhotos(enabled) }
-                    }, enabled = !settings.lockPhotos)
+                SwitchRow("Khóa nhật ký hình thể", settings.lockPhotos, enabled = !settings.lockPhotos) { enabled ->
+                    val secure = context.getSystemService(android.app.KeyguardManager::class.java).isDeviceSecure
+                    if (enabled && !secure) vm.notify("Thiết lập khóa màn hình trước khi bật bảo vệ.")
+                    else vm.run { vm.preferences.lockPhotos(enabled) }
                 }
                 if (settings.lockPhotos) Hint("Mở nhật ký bằng khóa màn hình để tắt bảo vệ.")
             }
@@ -296,14 +311,11 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
         item {
             Section("Nhắc nhở") {
                 Reminder.entries.forEach { reminder ->
-                    Row {
-                        Text(reminder.label, Modifier.weight(1f).padding(top = 12.dp))
-                        Switch(reminder.id in settings.reminders, { enabled ->
-                            if (enabled && Build.VERSION.SDK_INT >= 33) {
-                                pendingReminder = reminder.id
-                                permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            } else vm.run { vm.preferences.reminder(reminder.id, enabled) }
-                        })
+                    SwitchRow(reminder.label, reminder.id in settings.reminders) { enabled ->
+                        if (enabled && Build.VERSION.SDK_INT >= 33) {
+                            pendingReminder = reminder.id
+                            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else vm.run { vm.preferences.reminder(reminder.id, enabled) }
                     }
                 }
             }

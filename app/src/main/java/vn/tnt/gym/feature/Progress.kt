@@ -107,12 +107,12 @@ private val body = JournalKind("Chỉ số cơ thể", "Số đo", listOf(
             Section("Tập luyện") {
                 if (totals.sessions == 0) Hint("Chưa có buổi tập trong khoảng này.")
                 else {
-                    Text("${totals.sessions} buổi · ${totals.sets} set")
+                    Text("${totals.sessions} buổi · ${totals.sets} set", style = MaterialTheme.typography.headlineSmall)
                     Hint("${totals.reps} rep · ${num(totals.volume)} kg·rep · ${duration(totals.millis)}")
                 }
-                TextButton(onClick = history) { Text("Nhật ký tập luyện") }
-                TextButton(onClick = { journal("training") }) { Text("Gợi ý tập luyện") }
-                TextButton(onClick = reports) { Text("Báo cáo và xuất dữ liệu") }
+                DestinationRow("Nhật ký tập luyện", history)
+                DestinationRow("Gợi ý tập luyện") { journal("training") }
+                DestinationRow("Báo cáo và xuất dữ liệu", reports)
             }
         }
         if (days.isNotEmpty()) item {
@@ -134,9 +134,9 @@ private val body = JournalKind("Chỉ số cơ thể", "Số đo", listOf(
                     }
                     if (points.size > 1) Hint("Thay đổi trong khoảng đã chọn · ${num(points.last().second - points.first().second)}")
                 }
-                TextButton(onClick = { journal("body") }) { Text("Xem và nhập số đo") }
-                TextButton(onClick = { journal("photos") }) { Text("Nhật ký hình thể") }
-                TextButton(onClick = { journal("health") }) { Text("Health Connect") }
+                DestinationRow("Xem và nhập số đo") { journal("body") }
+                DestinationRow("Nhật ký hình thể") { journal("photos") }
+                DestinationRow("Health Connect") { journal("health") }
             }
         }
         if (totals.muscles.isNotEmpty()) item {
@@ -225,8 +225,7 @@ private val body = JournalKind("Chỉ số cơ thể", "Số đo", listOf(
         return
     }
 
-    Page(kind.title) {
-        item { TextButton(onClick = back) { Text("Quay lại") } }
+    Page(kind.title, back = back) {
         item {
             Section("Theo dõi") {
                 if (kind.metrics.isEmpty()) Hint("Chọn chỉ số trong Cá nhân → Số đo theo dõi.")
@@ -287,8 +286,7 @@ private val dateTime = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm").withResol
     val values = entry.metrics.filterKeys { key -> kind.metrics.none { it.key == key } } + edited
     var details by rememberSaveable { mutableStateOf(false) }
     androidx.activity.compose.BackHandler(onBack = close)
-    Page(if (isNew) "Thêm số đo" else "Sửa số đo") {
-        item { TextButton(onClick = close) { Text("Quay lại") } }
+    Page(if (isNew) "Thêm số đo" else "Sửa số đo", back = close) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 kind.metrics.forEach { metric ->

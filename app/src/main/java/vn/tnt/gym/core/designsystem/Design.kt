@@ -1,5 +1,25 @@
 package vn.tnt.gym.core.designsystem
 
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import android.app.Activity
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.*
+import androidx.compose.ui.unit.sp
+import vn.tnt.gym.R
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -10,7 +30,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import vn.tnt.gym.core.database.ThemeMode
@@ -20,25 +39,48 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+// The launcher mark, workout panels and widget share the same training-club colours.
+internal val ClubInk = Color(0xFF192218)
+internal val ClubLime = Color(0xFFD2FA76)
+
 private val dark = darkColorScheme(
-    primary = Color(0xFFA5C5FF), onPrimary = Color(0xFF062852),
-    primaryContainer = Color(0xFF183C6B), onPrimaryContainer = Color(0xFFDAE8FF),
-    secondary = Color(0xFFAAC8ED), tertiary = Color(0xFF35DBF0),
-    secondaryContainer = Color(0xFF21344B), onSecondaryContainer = Color(0xFFE1EEFF),
-    background = Color(0xFF0B111C), surface = Color(0xFF101925), surfaceContainer = Color(0xFF15202F),
-    surfaceContainerHigh = Color(0xFF1B293B), onSurface = Color(0xFFEAF1FF),
-    onSurfaceVariant = Color(0xFFB7C5D9), outlineVariant = Color(0xFF33435B)
+    primary = ClubLime, onPrimary = ClubInk,
+    primaryContainer = Color(0xFF344922), onPrimaryContainer = Color(0xFFE2FFBD),
+    secondary = Color(0xFFB5D4BC), onSecondary = ClubInk,
+    secondaryContainer = Color(0xFF314437), onSecondaryContainer = Color(0xFFDAF3DB),
+    tertiary = Color(0xFFFFBC82), onTertiary = Color(0xFF462706),
+    background = Color(0xFF10150F), onBackground = Color(0xFFF3F6ED),
+    surface = Color(0xFF1B221B), onSurface = Color(0xFFF3F6ED),
+    surfaceContainerLowest = Color(0xFF10150F), surfaceContainerLow = Color(0xFF182018),
+    surfaceContainer = Color(0xFF222B22), surfaceContainerHigh = Color(0xFF2B352A),
+    surfaceContainerHighest = Color(0xFF354034), surfaceVariant = Color(0xFF354034),
+    onSurfaceVariant = Color(0xFFC1CBBC), outline = Color(0xFF909D89), outlineVariant = Color(0xFF3D493B)
 )
 private val light = lightColorScheme(
-    primary = Color(0xFF084CD8), onPrimary = Color.White,
-    primaryContainer = Color(0xFFE6EFFF), onPrimaryContainer = Color(0xFF123570),
-    secondary = Color(0xFF405D82), tertiary = Color(0xFF009BB5),
-    secondaryContainer = Color(0xFFEAF2FF), onSecondaryContainer = Color(0xFF13365B),
-    background = Color.White, surface = Color.White, surfaceContainer = Color(0xFFF5F8FE),
-    surfaceContainerLow = Color(0xFFF8FAFE), surfaceContainerHigh = Color(0xFFF1F6FF),
-    surfaceContainerHighest = Color(0xFFE7EDF6), onSurface = Color(0xFF101B31),
-    onSurfaceVariant = Color(0xFF485972), outline = Color(0xFF7D8DA6), outlineVariant = Color(0xFFD4DFEF)
+    primary = Color(0xFF395F19), onPrimary = Color.White,
+    primaryContainer = Color(0xFFE2F4CC), onPrimaryContainer = Color(0xFF233F13),
+    secondary = Color(0xFF45634D), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE3ECD9), onSecondaryContainer = Color(0xFF283C23),
+    tertiary = Color(0xFF924510), onTertiary = Color.White,
+    background = Color(0xFFF4F5EE), onBackground = ClubInk,
+    surface = Color(0xFFFEFFF9), onSurface = ClubInk,
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF7F8F2),
+    surfaceContainer = Color(0xFFEEF1E7), surfaceContainerHigh = Color(0xFFE7EBE0),
+    surfaceContainerHighest = Color(0xFFE0E5D8), surfaceVariant = Color(0xFFE0E5D8),
+    onSurfaceVariant = Color(0xFF4E5B4C), outline = Color(0xFF788473), outlineVariant = Color(0xFFD5DBCE)
 )
+
+private val condensed = FontFamily(android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD))
+private val base = Typography()
+private val gymType = Typography(
+    headlineLarge = base.headlineLarge.copy(fontFamily = condensed, fontWeight = FontWeight.Bold,
+        fontSize = 38.sp, lineHeight = 44.sp),
+    headlineSmall = base.headlineSmall.copy(fontFamily = condensed, fontWeight = FontWeight.Bold),
+    titleLarge = base.titleLarge.copy(fontFamily = condensed, fontWeight = FontWeight.Bold),
+    labelLarge = base.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+)
+private val gymShapes = Shapes(small = RoundedCornerShape(10.dp), medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(22.dp), extraLarge = RoundedCornerShape(28.dp))
 
 @Composable fun GymTheme(mode: ThemeMode, content: @Composable () -> Unit) {
     val night = when (mode) {
@@ -46,17 +88,39 @@ private val light = lightColorScheme(
         ThemeMode.DARK -> true
         ThemeMode.LIGHT -> false
     }
-    MaterialTheme(colorScheme = if (night) dark else light, content = content)
+    MaterialTheme(colorScheme = if (night) dark else light, typography = gymType, shapes = gymShapes, content = content)
 }
 
-@Composable fun Page(title: String, content: LazyListScope.() -> Unit) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item { Text(title, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold) }
+@Composable fun Activity.GymWindowTheme(mode: ThemeMode, content: @Composable () -> Unit) {
+    GymTheme(mode) {
+        val lightBars = MaterialTheme.colorScheme.background.luminance() > 0.5f
+        SideEffect {
+            WindowCompat.getInsetsController(window, window.decorView).apply {
+                isAppearanceLightStatusBars = lightBars
+                isAppearanceLightNavigationBars = lightBars
+            }
+        }
         content()
+    }
+}
+
+@Composable fun Page(title: String, back: (() -> Unit)? = null, content: LazyListScope.() -> Unit) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            modifier = Modifier.widthIn(max = 760.dp).fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (back != null) IconButton(onClick = back) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại")
+                    }
+                    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+                }
+            }
+            content()
+        }
     }
 }
 
@@ -64,9 +128,61 @@ private val light = lightColorScheme(
     Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
             content()
         }
+    }
+}
+
+@Composable fun TrainingPanel(label: String, title: String, content: @Composable ColumnScope.() -> Unit) {
+    MaterialTheme(colorScheme = dark) {
+        Surface(modifier = Modifier.fillMaxWidth(), shape = gymShapes.large, color = ClubInk, contentColor = dark.onSurface) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(label, color = ClubLime, style = MaterialTheme.typography.labelLarge)
+                        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+                    }
+                    Box(Modifier.size(66.dp), contentAlignment = Alignment.Center) {
+                        Canvas(Modifier.matchParentSize()) {
+                            for (fraction in listOf(.36f, .44f, .49f)) {
+                                drawCircle(ClubLime.copy(alpha = .26f), size.minDimension * fraction, style = Stroke(1.dp.toPx()))
+                            }
+                        }
+                        Image(painterResource(R.drawable.gym_foreground), null, Modifier.fillMaxSize())
+                    }
+                }
+                content()
+            }
+        }
+    }
+}
+
+@Composable fun DestinationRow(label: String, open: () -> Unit) {
+    Surface(onClick = open, shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+@Composable fun SwitchRow(label: String, checked: Boolean, enabled: Boolean = true, change: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, enabled = enabled,
+        role = Role.Switch, onValueChange = change), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(label, Modifier.weight(1f))
+        Switch(checked, onCheckedChange = null, enabled = enabled)
+    }
+}
+
+@Composable fun CheckRow(label: String, checked: Boolean, enabled: Boolean = true, change: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, enabled = enabled,
+        role = Role.Checkbox, onValueChange = change), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Checkbox(checked, onCheckedChange = null, enabled = enabled)
+        Text(label, Modifier.weight(1f))
     }
 }
 
@@ -82,14 +198,17 @@ private val light = lightColorScheme(
     numeric: Boolean = false,
     singleLine: Boolean = true
 ) {
-    OutlinedTextField(value, onChange, modifier = modifier, label = { Text(label) }, singleLine = singleLine,
+    OutlinedTextField(value, onChange, modifier = modifier, label = { Text(label) }, singleLine = singleLine, shape = MaterialTheme.shapes.small,
         keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Decimal else KeyboardType.Text))
 }
 
 @Composable fun <T> Options(value: String, choices: List<T>, label: (T) -> String, onSelect: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(onClick = { open = true }) { Text(value) }
+        OutlinedButton(onClick = { open = true }, shape = MaterialTheme.shapes.small) {
+            Text(value, Modifier.weight(1f, fill = false))
+            Icon(Icons.Filled.ArrowDropDown, null)
+        }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.heightIn(max = 360.dp)) {
             choices.forEach { choice -> DropdownMenuItem(text = { Text(label(choice)) }, onClick = {
                 open = false

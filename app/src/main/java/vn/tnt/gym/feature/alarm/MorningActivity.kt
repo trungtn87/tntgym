@@ -24,7 +24,12 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import vn.tnt.gym.core.database.ThemeMode
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.activity.enableEdgeToEdge
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+import vn.tnt.gym.core.database.GymPreferences
+import vn.tnt.gym.core.database.PreferencesStore
 import vn.tnt.gym.core.designsystem.*
 import java.time.Instant
 import java.time.ZoneId
@@ -42,17 +47,21 @@ private fun signature(image: Bitmap): List<Int> {
 private fun distance(a: Int, b: Int) = abs(Color.red(a) - Color.red(b)) +
     abs(Color.green(a) - Color.green(b)) + abs(Color.blue(a) - Color.blue(b))
 
+@AndroidEntryPoint
 class MorningActivity : ComponentActivity() {
+    @Inject lateinit var preferences: PreferencesStore
     private lateinit var alarm: MorningAlarm
     private var revision by mutableIntStateOf(0)
     private val changes = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> revision++ }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         alarm = MorningAlarm(this)
         ensureAlarmChannel()
         alarm.prefs.registerOnSharedPreferenceChangeListener(changes)
         setContent {
-            GymTheme(ThemeMode.SYSTEM) {
+            val settings by preferences.values.collectAsStateWithLifecycle(GymPreferences())
+            GymWindowTheme(settings.theme) {
                 revision
                 val mission = alarm.prefs.getString("mission", null)
                 SideEffect {
@@ -64,8 +73,10 @@ class MorningActivity : ComponentActivity() {
                         if (mission != null) window.addFlags(flags) else window.clearFlags(flags)
                     }
                 }
-                Surface(Modifier.fillMaxSize().systemBarsPadding()) {
-                    if (mission == null) Setup() else key(mission) { Challenge(mission) }
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    Box(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
+                        if (mission == null) Setup() else key(mission) { Challenge(mission) }
+                    }
                 }
             }
         }
@@ -99,14 +110,14 @@ class MorningActivity : ComponentActivity() {
         }
         val cameraAvailable = Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).resolveActivity(packageManager) != null
         val days = (1..7).filter { mask and (1 shl it) != 0 }.toSet()
-        Page("Báo thức buổi sáng") {
+        Page("Báo thức buổi sáng", back = { finish() }) {
             item {
                 Section("Giờ và ngày lặp lại") {
-                    Row { Checkbox(enabled, { enabled = it }); Text("Bật báo thức", Modifier.padding(top = 12.dp)) }
+                    SwitchRow("Bật báo thức", enabled) { enabled = it }
                     OutlinedButton(onClick = {
                         TimePickerDialog(this@MorningActivity, { _, h, m -> minute = h * 60 + m },
                             minute / 60, minute % 60, true).show()
-                    }) { Text(String.format(Locale.ROOT, "%02d:%02d", minute / 60, minute % 60)) }
+                    }) { Text(String.format(Locale.ROOT, "%02d:%02d", minute / 60, minute % 60), style = MaterialTheme.typography.headlineLarge) }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("T2","T3","T4","T5","T6","T7","CN").forEachIndexed { i, name ->
                             FilterChip(i + 1 in days, { mask = mask xor (1 shl (i + 1)) }, { Text(name) })
@@ -118,7 +129,7 @@ class MorningActivity : ComponentActivity() {
             item {
                 Section("Nhiệm vụ ngẫu nhiên") {
                     Hint("TNT Gym chọn nhiệm vụ khi chuông reo. Luôn có tính nhẩm và nhập dãy số ngược.")
-                    Row { Checkbox(motion, { motion = it }); Text("Cho phép nhiệm vụ lắc điện thoại", Modifier.padding(top = 12.dp)) }
+                    SwitchRow("Cho phép nhiệm vụ lắc điện thoại", motion) { motion = it }
                     if (cameraAvailable) {
                         Hint("Đăng ký một đồ vật để thêm nhiệm vụ chụp ảnh. Buổi sáng hãy chụp lại từ cùng góc.")
                         OutlinedButton(onClick = { camera.launch(null) }) { Text(if (prefs.contains("photo")) "Thay ảnh mẫu" else "Chụp vật mẫu") }
@@ -154,7 +165,6 @@ class MorningActivity : ComponentActivity() {
                 if (next > 0 && alarm.allowed) Hint("Lần kế tiếp · " + Instant.ofEpochMilli(next).atZone(ZoneId.systemDefault())
                     .format(DateTimeFormatter.ofPattern("HH:mm · dd/MM/yyyy")))
                 if (notice.isNotEmpty()) Hint(notice)
-                TextButton(onClick = { finish() }) { Text("Quay lại") }
             }
         }
     }

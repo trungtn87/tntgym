@@ -2,13 +2,9 @@ package vn.tnt.gym.feature
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -65,8 +61,7 @@ import java.time.ZoneId
             vm.notify("Đã xuất báo cáo.")
         }
     }
-    Page("Báo cáo") {
-        item { TextButton(onClick = back) { Text("Quay lại") } }
+    Page("Báo cáo", back = back) {
         item {
             Section("Khoảng thời gian") {
                 Options(mode, listOf("Một buổi", "Hôm nay", "Tuần này", "Tháng này", "Quý này", "Năm nay", "Tùy chọn"), { it }) {
@@ -96,8 +91,8 @@ import java.time.ZoneId
             Section("Phạm vi dữ liệu") {
                 if (mode == "Một buổi") Hint("Xuất kết quả của buổi tập đã chọn.")
                 else {
-                    ReportOption("Tập luyện và lịch", workout) { workout = it }
-                    ReportOption("Thay đổi số đo cơ thể", body) { body = it }
+                    CheckRow("Tập luyện và lịch", workout) { workout = it }
+                    CheckRow("Thay đổi số đo cơ thể", body) { body = it }
                     val sources = health.map { it.source }.distinct().sorted()
                     if (sources.isNotEmpty()) Options(healthSource ?: "Nguồn Health Connect", listOf(null) + sources,
                         { it ?: "Bỏ dữ liệu Health Connect" }) { healthSource = it }
@@ -131,8 +126,4 @@ import java.time.ZoneId
             }
         }
     }
-}
-
-@Composable private fun ReportOption(label: String, value: Boolean, change: (Boolean) -> Unit) {
-    Row { Checkbox(value, change); Text(label, Modifier.padding(top = 12.dp)) }
 }

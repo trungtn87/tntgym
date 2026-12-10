@@ -1,5 +1,8 @@
 package vn.tnt.gym.feature
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,6 +24,7 @@ fun searchKey(value: String) = Normalizer.normalize(value.lowercase(Locale.ROOT)
 
 private fun Exercise.matches(query: String) = searchKey("$name $english $aliases").contains(searchKey(query.trim()))
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable fun ExerciseLibrary(vm: GymViewModel, back: () -> Unit) {
     val flow = remember(vm) { vm.repository.dao.exercises() }
     val exercises by flow.collectAsStateWithLifecycle(emptyList())
@@ -36,16 +40,13 @@ private fun Exercise.matches(query: String) = searchKey("$name $english $aliases
                 && when (filter) { "Yêu thích" -> it.favorite && !it.archived; "Đã ẩn" -> it.archived; else -> !it.archived }
         }
     }
-    Page("Thư viện bài tập") {
+    Page("Thư viện bài tập", back = back) {
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextButton(onClick = back) { Text("Quay lại") }
-                Button(onClick = { editing = Exercise(name = "", muscle = "", equipment = "") }) { Text("Thêm bài tập") }
-            }
+            Button(onClick = { editing = Exercise(name = "", muscle = "", equipment = "") }) { Text("Thêm bài tập") }
         }
         item { Field("Tìm tên tiếng Việt hoặc tiếng Anh", query, { query = it }) }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Options(muscle.ifEmpty { "Nhóm cơ" }, listOf("") + exercises.map { it.muscle }.distinct().sorted(),
                     { it.ifEmpty { "Tất cả nhóm cơ" } }) { muscle = it }
                 Options(equipment.ifEmpty { "Thiết bị" }, listOf("") + exercises.map { it.equipment }.distinct().sorted(),
@@ -56,7 +57,7 @@ private fun Exercise.matches(query: String) = searchKey("$name $english $aliases
         if (visible.isEmpty()) item { Hint("Không có bài tập phù hợp.") }
         items(visible, key = { it.id }) { exercise ->
             ListItem(headlineContent = { Text(exercise.name) }, supportingContent = { Text("${exercise.english} · ${exercise.muscle} · ${exercise.equipment}") },
-                trailingContent = { if (exercise.favorite) Text("★") }, modifier = Modifier.clickable { selected = exercise })
+                trailingContent = { if (exercise.favorite) Icon(Icons.Filled.Star, "Yêu thích", tint = MaterialTheme.colorScheme.primary) }, modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable { selected = exercise })
         }
     }
     selected?.let { item ->

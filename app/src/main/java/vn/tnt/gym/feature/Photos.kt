@@ -93,8 +93,7 @@ import java.util.Base64
         }
     }
     if (locked.lockPhotos && !unlocked) {
-        Page("Nhật ký hình thể") {
-            item { TextButton(onClick = back) { Text("Quay lại") } }
+        Page("Nhật ký hình thể", back = back) {
             item {
                 Button(onClick = {
                     if (Build.VERSION.SDK_INT >= 30) {
@@ -122,8 +121,7 @@ import java.util.Base64
     val zone = ZoneId.systemDefault()
     fun monthOf(row: PhotoInfo) = YearMonth.from(Instant.ofEpochMilli(row.recorded).atZone(zone)).toString()
     val visible = rows.filter { month == "Tất cả" || monthOf(it) == month }
-    Page("Nhật ký hình thể") {
-        item { TextButton(onClick = back) { Text("Quay lại") } }
+    Page("Nhật ký hình thể", back = back) {
         item {
             Hint("Ảnh được lưu trong vùng riêng của TNT Gym.")
             if (locked.lockPhotos) TextButton(onClick = { vm.run { vm.preferences.lockPhotos(false) } }) {

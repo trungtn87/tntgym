@@ -50,8 +50,7 @@ import vn.tnt.gym.core.model.*
         (step.decimal() ?: 0.0) > 0 && minRir.decimal()?.let { it in 0.0..10.0 } == true &&
         (low.whole() ?: 0) in 2..10 && (plateau.whole() ?: 0) in 2..20
 
-    Page("Gợi ý tập luyện") {
-        item { TextButton(onClick = back) { Text("Quay lại") } }
+    Page("Gợi ý tập luyện", back = back) {
         if (prescriptions.isEmpty()) item { Hint("Cần có bài trong giáo án và kết quả tập để tạo đề xuất.") }
         else item {
             Section("Đánh giá tải") {
@@ -65,9 +64,9 @@ import vn.tnt.gym.core.model.*
                 Field("RIR tối thiểu", minRir, { minRir = it }, numeric = true)
                 Field("Số buổi dưới rep tối thiểu", low, { low = it }, numeric = true)
                 Field("Số buổi theo dõi chững", plateau, { plateau = it }, numeric = true)
-                CheckLabel("Kỹ thuật buổi gần nhất đạt", technique) { technique = it }
-                CheckLabel("Có đau hoặc khó chịu", pain) { pain = it }
-                CheckLabel("Có mệt mỏi", fatigue) { fatigue = it }
+                CheckRow("Kỹ thuật buổi gần nhất đạt", technique) { technique = it }
+                CheckRow("Có đau hoặc khó chịu", pain) { pain = it }
+                CheckRow("Có mệt mỏi", fatigue) { fatigue = it }
                 Button(onClick = {
                     val target = checkNotNull(selected)
                     val observation = data.mapIndexed { index, (_, sets) ->
@@ -125,8 +124,4 @@ import vn.tnt.gym.core.model.*
             }
         }
     }
-}
-
-@Composable private fun CheckLabel(label: String, checked: Boolean, change: (Boolean) -> Unit) {
-    Row { Checkbox(checked, change); Text(label, Modifier.padding(top = 12.dp)) }
 }
