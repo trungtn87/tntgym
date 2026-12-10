@@ -1,0 +1,76 @@
+name: Signed Android release
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag (vX.Y.Z)
+        required: true
+        type: string
+permissions:
+  contents: write
+concurrency:
+  group: signed-apk-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select a tagged commit on main
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$ ]]
+          major=${BASH_REMATCH[1]} minor=${BASH_REMATCH[2]} patch=${BASH_REMATCH[3]}
+          code=$((major * 1000000 + minor * 1000 + patch))
+          (( code > 4 ))
+          git merge-base --is-ancestor "refs/tags/$TAG^{commit}" origin/main
+          git checkout --detach "refs/tags/$TAG"
+          echo "TNT_VERSION_CODE=$code" >> "$GITHUB_ENV"
+          echo "TNT_VERSION_NAME=${TAG#v}" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
+      - run: ./gradlew testDebugUnitTest assembleRelease
+      - name: Sign and verify the release APK
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.TNT_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.TNT_SIGNING_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${KEYSTORE_BASE64:?Missing TNT_KEYSTORE_BASE64}" "${STORE_PASSWORD:?Missing TNT_SIGNING_PASSWORD}"
+          key=$(mktemp "$RUNNER_TEMP/tntgym.XXXXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$key"
+          unset KEYSTORE_BASE64
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          apk="TNTGym-$TAG.apk"
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias tntgym-release --ks-pass env:STORE_PASSWORD --key-pass env:STORE_PASSWORD --out "$apk" app/build/outputs/apk/release/app-release-unsigned.apk
+          unset STORE_PASSWORD
+          "$tools/apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/tntgym-cert.txt"
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 5923f232031e267e96e6e0dcd5b652dd0140c1ca8d11d7f0c081fdb2c7854955' "$RUNNER_TEMP/tntgym-cert.txt"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/tntgym-badging.txt"
+          grep -F "package: name='vn.tnt.gym' versionCode='$TNT_VERSION_CODE' versionName='$TNT_VERSION_NAME'" "$RUNNER_TEMP/tntgym-badging.txt"
+      - name: Publish verified APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "TNTGym-$TAG.apk" --clobber
+          else
+            gh release create "$TAG" "TNTGym-$TAG.apk" --verify-tag --generate-notes
+          fi
