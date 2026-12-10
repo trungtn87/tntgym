@@ -5,33 +5,38 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import vn.tnt.gym.core.database.ThemeMode
+import androidx.activity.enableEdgeToEdge
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+import vn.tnt.gym.core.database.GymPreferences
+import vn.tnt.gym.core.database.PreferencesStore
 import vn.tnt.gym.core.designsystem.*
 
 private const val privacyText = "TNT Gym chỉ đọc loại dữ liệu bạn chọn cấp quyền khi bạn bấm nhập. Bản sao được lưu trên máy và có thể đi kèm bản sao lưu do bạn chủ động xuất. Bạn có thể thu hồi quyền bất kỳ lúc nào trong Health Connect."
 
+@AndroidEntryPoint
 class HealthPrivacyActivity : ComponentActivity() {
+    @Inject lateinit var preferences: PreferencesStore
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContent {
-            GymTheme(ThemeMode.SYSTEM) {
-                Surface {
-                    Column(Modifier.padding(24.dp)) {
-                        Text("Quyền riêng tư Health Connect", style = MaterialTheme.typography.headlineSmall)
-                        Text(privacyText, Modifier.padding(vertical = 16.dp))
-                        Button(onClick = ::finish) { Text("Đóng") }
+            val settings by preferences.values.collectAsStateWithLifecycle(GymPreferences())
+            GymWindowTheme(settings.theme) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    Box(Modifier.fillMaxSize().systemBarsPadding()) {
+                        Page("Quyền riêng tư Health Connect", back = ::finish) { item { Text(privacyText) } }
                     }
                 }
             }
@@ -55,8 +60,7 @@ class HealthPrivacyActivity : ComponentActivity() {
     LaunchedEffect(available) {
         if (available) vm.run { granted = vm.health.client(context).permissionController.getGrantedPermissions() }
     }
-    Page("Health Connect") {
-        item { TextButton(onClick = back) { Text("Quay lại") } }
+    Page("Health Connect", back = back) {
         item { Hint(privacyText) }
         if (!available) item {
             Hint(if (status == HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED)
@@ -64,10 +68,8 @@ class HealthPrivacyActivity : ComponentActivity() {
         } else item {
             Section("Nguồn dữ liệu") {
                 vm.health.permissions.forEach { (key, name) ->
-                    Row {
-                        Checkbox(key in selected || key in granted, { value -> selected = if (value) selected + key else selected - key },
-                            enabled = key !in granted)
-                        Text(name, Modifier.padding(top = 12.dp))
+                    CheckRow(name, key in selected || key in granted, enabled = key !in granted) { value ->
+                        selected = if (value) selected + key else selected - key
                     }
                 }
                 TextButton(onClick = { vm.run { permission.launch(selected + granted) } },

@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import vn.tnt.gym.core.designsystem.ClubInk
+import vn.tnt.gym.core.designsystem.ClubLime
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,20 +47,21 @@ class GymWidget : GlanceAppWidget() {
         val open = Intent(context, MainActivity::class.java).putExtra(MainActivity.OPEN_WORKOUT, true)
         provideContent {
             val size = LocalSize.current
-            Column(GlanceModifier.fillMaxSize().background(Color(0xFF192218)).padding(10.dp),
+            Column(GlanceModifier.fillMaxSize().background(ClubInk).padding(10.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Label(if (size.width < 200.dp) "TNT Gym" else "TNT Gym · ${dayLabel(epoch)}", true)
                 Label(today?.title ?: "Chưa có lịch")
                 if (size.height >= 145.dp && muscles.isNotEmpty()) Label(muscles.joinToString(" · "))
                 if (size.width >= 200.dp) Label("Tuần $done/$planned" + (weigh?.let { " · ${num(it)} kg" } ?: ""))
                 Spacer(GlanceModifier.height(3.dp))
-                Button("Mở tập luyện", actionStartActivity(open), modifier = GlanceModifier.fillMaxWidth())
+                Button("Mở tập luyện", actionStartActivity(open), modifier = GlanceModifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(backgroundColor = ColorProvider(ClubLime), contentColor = ColorProvider(ClubInk)))
             }
         }
     }
 }
 
 @Composable private fun Label(value: String, bold: Boolean = false) {
-    Text(value, maxLines = 1, style = TextStyle(color = ColorProvider(if (bold) Color(0xFFC8F46B) else Color(0xFFF3F6EC)),
+    Text(value, maxLines = 1, style = TextStyle(color = ColorProvider(if (bold) ClubLime else Color(0xFFF3F6EC)),
         fontSize = if (bold) 13.sp else 12.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal))
 }

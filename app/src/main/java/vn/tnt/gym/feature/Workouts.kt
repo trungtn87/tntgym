@@ -23,15 +23,18 @@ import java.time.ZoneId
     if (active == null) {
         Page("Tập luyện") {
             item {
-                Section("Buổi tập mới") {
-                    Hint("Bắt đầu tự do hoặc chọn một buổi trong giáo án.")
+                TrainingPanel("Tập tự do", "Buổi tập mới") {
                     Button(onClick = { start = true }, modifier = Modifier.fillMaxWidth()) { Text("Bắt đầu buổi tập tự do") }
-                    OutlinedButton(onClick = cycling, modifier = Modifier.fillMaxWidth()) { Text("Đạp xe ngoài trời") }
-                    OutlinedButton(onClick = programs, modifier = Modifier.fillMaxWidth()) { Text("Chọn giáo án") }
                 }
             }
-            item { TextButton(onClick = library) { Text("Thư viện bài tập") } }
-            item { TextButton(onClick = history) { Text("Nhật ký tập luyện") } }
+            item {
+                Section("Hình thức tập") {
+                    DestinationRow("Đạp xe ngoài trời", cycling)
+                    DestinationRow("Chọn giáo án", programs)
+                }
+            }
+            item { DestinationRow("Thư viện bài tập", library) }
+            item { DestinationRow("Nhật ký tập luyện", history) }
         }
     } else active?.let { WorkoutDetail(vm, it, history = false) }
     if (start) {
@@ -72,12 +75,14 @@ import java.time.ZoneId
     }
     Page(session.title) {
         item {
-            if (history) Hint(timeLabel(session.started)) else SessionClock(session, vm)
-            Text("${summary.sets} set · ${summary.reps} rep · ${num(summary.volume)} kg·rep")
-            if (!history) {
-                val planned = movements.sumOf { it.movement.plannedSets ?: it.sets.size }
-                if (planned > 0) LinearProgressIndicator(progress = { (summary.sets.toFloat() / planned).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+            Section(if (history) "Kết quả buổi tập" else "Buổi tập đang diễn ra") {
+                if (history) Hint(timeLabel(session.started)) else SessionClock(session, vm)
+                Text("${summary.sets} set · ${summary.reps} rep · ${num(summary.volume)} kg·rep")
+                if (!history) {
+                    val planned = movements.sumOf { it.movement.plannedSets ?: it.sets.size }
+                    if (planned > 0) LinearProgressIndicator(progress = { (summary.sets.toFloat() / planned).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                }
             }
         }
         if (!history) {
@@ -149,7 +154,7 @@ import java.time.ZoneId
                     Text("Kỷ lục trong buổi")
                     newRecords.forEach { Hint("${it.exercise} · ${it.label} ${num(it.value)}") }
                 }
-                Row { Checkbox(partial, { partial = it }); Text("Lưu buổi tập dở", Modifier.padding(top = 12.dp)) }
+                CheckRow("Lưu buổi tập dở", partial) { partial = it }
             }
             Field("Mức độ gắng sức (0–10)", rpe, { rpe = it }, numeric = true)
             Field("Ghi chú", notes, { notes = it }, singleLine = false)
@@ -157,6 +162,7 @@ import java.time.ZoneId
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable private fun SessionClock(session: Session, vm: GymViewModel) {
     var now by remember(session.id) { mutableLongStateOf(System.currentTimeMillis()) }
     var remaining by remember(session.timer?.token) { mutableLongStateOf(session.timer?.let(vm.repository::remaining) ?: 0) }
@@ -176,7 +182,7 @@ import java.time.ZoneId
             remaining <= 0 -> "Hết thời gian nghỉ"
             else -> "Nghỉ · ${duration(((remaining + 999) / 1000) * 1000)}"
         })
-        Row {
+        FlowRow {
             TextButton(onClick = { vm.editTimer(session.id, "subtract") }) { Text("−15s") }
             TextButton(onClick = { vm.editTimer(session.id, "add") }) { Text("+15s") }
             if (!restarted && remaining > 0) TextButton(onClick = { vm.editTimer(session.id, "pause") }) {
@@ -268,7 +274,7 @@ import java.time.ZoneId
                 NumericEdit("Cân nặng cơ thể (kg)", input(set.bodyKg), true) { value -> edit { it.copy(bodyKg = value) } }
             }
             if (movement.equipment == "Dumbbell") {
-                Row { Checkbox(set.perHand, { value -> edit { it.copy(perHand = value) } }); Text("Nhập tạ mỗi tay", Modifier.padding(top = 12.dp)) }
+                CheckRow("Nhập tạ mỗi tay", set.perHand) { value -> edit { it.copy(perHand = value) } }
             }
         }
         Measure.TIME, Measure.CARDIO -> {
@@ -351,8 +357,7 @@ import java.time.ZoneId
             }
             selected?.let { WorkoutDetail(vm, it, history = true) }
         }
-    } else Page("Nhật ký tập luyện") {
-        item { TextButton(onClick = back) { Text("Quay lại") } }
+    } else Page("Nhật ký tập luyện", back = back) {
         item { Options(period, listOf("Tất cả", "Hôm nay", "Tuần này", "Tháng này", "Năm nay"), { it }) { period = it; offset = 0 } }
         item { Field("Tìm buổi, bài tập hoặc nhóm cơ", query, { query = it; offset = 0 }) }
         if (programs.isNotEmpty()) item {

@@ -57,7 +57,7 @@ import java.time.LocalDate
         weeks.forEach { (date, count) ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(dayLabel(date.toEpochDay()).take(5), Modifier.width(48.dp), style = MaterialTheme.typography.labelSmall)
-                Box(Modifier.weight(1f).height(14.dp)) {
+                Box(Modifier.weight(1f).height(14.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(3.dp))) {
                     if (count > 0) Box(Modifier.fillMaxHeight().fillMaxWidth(count.toFloat() / max)
                         .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(3.dp)))
                 }

@@ -10,6 +10,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -82,7 +85,15 @@ private fun clock(minute: Int): String = LocalTime.of(minute / 60, minute % 60).
                 OutlinedButton(onClick = programs) { Text("Giáo án") }
             }
         }
-        item { Options(view, listOf("Tuần", "Tháng", "Danh sách"), { it }) { view = it } }
+        item {
+            val views = listOf("Tuần", "Tháng", "Danh sách")
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                views.forEachIndexed { index, option ->
+                    SegmentedButton(selected = view == option, onClick = { view = option },
+                        shape = SegmentedButtonDefaults.itemShape(index, views.size)) { Text(option) }
+                }
+            }
+        }
         if (view != "Danh sách") item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TextButton(onClick = { epoch = (if (view == "Tuần") anchor.minusWeeks(1) else anchor.minusMonths(1)).toEpochDay() }) { Text("Trước") }
@@ -108,7 +119,9 @@ private fun clock(minute: Int): String = LocalTime.of(minute / 60, minute % 60).
         if (view == "Tháng") {
             item {
                 val occupied = visible.map { it.day } + rides.map { localDay(it.started) } + sessions.map { localDay(it.started) }
-                MonthGrid(first, epoch, occupied.toSet()) { epoch = it }
+                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface) {
+                    MonthGrid(first, epoch, occupied.toSet()) { epoch = it }
+                }
             }
             item {
                 val prefix = if (anchor == today()) "Hôm nay" else "Ngày đã chọn"
@@ -187,9 +200,9 @@ private fun clock(minute: Int): String = LocalTime.of(minute / 60, minute % 60).
     }
 }
 
-@Composable private fun MonthGrid(first: LocalDate, selected: Long, occupied: Set<Long>, select: (Long) -> Unit) {
+@Composable private fun MonthGrid(first: LocalDate, selectedDay: Long, occupied: Set<Long>, select: (Long) -> Unit) {
     val offset = first.dayOfWeek.value - 1
-    Column {
+    Column(Modifier.padding(vertical = 8.dp)) {
         Row { weekdays.forEach { HintCell(it, Modifier.weight(1f)) } }
         repeat((offset + first.lengthOfMonth() + 6) / 7) { week ->
             Row {
@@ -198,14 +211,17 @@ private fun clock(minute: Int): String = LocalTime.of(minute / 60, minute % 60).
                     Box(Modifier.weight(1f)) {
                         if (day in 1..first.lengthOfMonth()) {
                             val epoch = first.withDayOfMonth(day).toEpochDay()
-                            TextButton(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp),
-                                colors = if (epoch == selected) ButtonDefaults.buttonColors()
+                            TextButton(modifier = Modifier.fillMaxWidth().semantics {
+                                selected = epoch == selectedDay
+                                contentDescription = dayLabel(epoch) + if (epoch in occupied) ", có hoạt động" else ""
+                            }, contentPadding = PaddingValues(0.dp),
+                                colors = if (epoch == selectedDay) ButtonDefaults.buttonColors()
                                     else ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface), onClick = { select(epoch) }) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(day.toString())
                                     Box(Modifier.size(4.dp).background(
                                         if (epoch !in occupied) androidx.compose.ui.graphics.Color.Transparent
-                                        else if (epoch == selected) MaterialTheme.colorScheme.onPrimary
+                                        else if (epoch == selectedDay) MaterialTheme.colorScheme.onPrimary
                                         else MaterialTheme.colorScheme.primary, CircleShape))
                                 }
                             }
@@ -256,12 +272,9 @@ private fun clock(minute: Int): String = LocalTime.of(minute / 60, minute % 60).
     var cycle by remember { mutableStateOf<Program?>(null) }
     var archived by rememberSaveable { mutableStateOf(false) }
     val available = programs.filter { it.archived == archived }
-    Page("Giáo án") {
+    Page("Giáo án", back = back) {
         item {
-            Row {
-                TextButton(onClick = back) { Text("Quay lại") }
-                Button(onClick = { editing = Program(name = "") }) { Text("Tạo giáo án") }
-            }
+            Button(onClick = { editing = Program(name = "") }) { Text("Tạo giáo án") }
         }
         item {
             Options("Chọn một giáo án mẫu", programPresets(), Program::name) { editing = it }
@@ -409,7 +422,7 @@ private fun clock(minute: Int): String = LocalTime.of(minute / 60, minute % 60).
         Field("Nhóm superset (tùy chọn)", draft.group.orEmpty(), { draft = draft.copy(group = it.ifBlank { null }) })
         Field("Ghi chú", draft.notes, { draft = draft.copy(notes = it) })
         Options(draft.kind.label, SetKind.entries, SetKind::label) { draft = draft.copy(kind = it) }
-        Row { Checkbox(draft.perHand, { draft = draft.copy(perHand = it) }); Text("Tải mỗi tay với tạ đôi", Modifier.padding(top = 12.dp)) }
+        CheckRow("Tải mỗi tay với tạ đôi", draft.perHand) { draft = draft.copy(perHand = it) }
         TextButton(onClick = { pick = true }) { Text("Thay bài") }
     }
     if (pick) ExercisePicker(vm, { pick = false }) { draft = draft.copy(exerciseId = it.id); pick = false }

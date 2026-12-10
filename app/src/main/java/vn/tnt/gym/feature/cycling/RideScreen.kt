@@ -48,7 +48,7 @@ fun RideScreen(dao: GymDao, back: () -> Unit, initialRide: String? = null) {
         if (it[fine] == true) startWithNotification()
         else RideService.message.value = "Cần quyền vị trí chính xác. Bạn có thể cấp quyền trong cài đặt ứng dụng."
     }
-    Page("Đạp xe ngoài trời") {
+    Page("Đạp xe ngoài trời", back = back) {
         item {
             Section(if (active == null) "Ghi chuyến đi" else "Chuyến đi hiện tại") {
                 if (active == null) {
@@ -107,6 +107,5 @@ fun RideScreen(dao: GymDao, back: () -> Unit, initialRide: String? = null) {
                 }
             }
         }
-        item { TextButton(onClick = back) { Text("Quay lại") } }
     }
 }
